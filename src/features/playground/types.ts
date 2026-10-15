@@ -1,0 +1,38 @@
+/** A row of user data — any JSON object. */
+export type Row = Record<string, unknown>;
+
+export type ColumnAlign = "left" | "center" | "right";
+
+export type FontId =
+  | "default"
+  | "sans"
+  | "serif"
+  | "mono"
+  | "inter"
+  | "roboto"
+  | "poppins"
+  | "dm-sans"
+  | "lora"
+  | "jetbrains-mono";
+
+/** One column as configured in the builder. Converted to TanStack defs for preview and export. */
+export type ColumnConfig = {
+  id: string;
+  header: string;
+  /** Path into the row, dot-separated for nested values (e.g. `address.city`). */
+  accessorKey: string;
+  align: ColumnAlign;
+  sortable: boolean;
+  fontFamily: FontId;
+  fontSize: number;
+  fontWeight: number;
+  /** Hex color, or "" to inherit the table's text color. */
+  textColor: string;
+};
+
+export type SampleDatasetId = "orders" | "users" | "products";
+
+export type DataSource =
+  | { type: "sample"; datasetId: SampleDatasetId }
+  | { type: "api"; url: string; dataPath: string }
+  | { type: "json"; dataPath: string };

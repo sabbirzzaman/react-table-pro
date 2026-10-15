@@ -1,0 +1,52 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { HighlighterCore } from "shiki/core";
+
+import type { ExportLanguage } from "@/features/code-export";
+
+let highlighterPromise: Promise<HighlighterCore> | null = null;
+
+/** Loads Shiki once, with only the languages and theme we need. */
+function getHighlighter() {
+  highlighterPromise ??= Promise.all([
+    import("shiki/core"),
+    import("shiki/engine/javascript"),
+  ]).then(([{ createHighlighterCore }, { createJavaScriptRegexEngine }]) =>
+    createHighlighterCore({
+      themes: [import("shiki/themes/github-light.mjs")],
+      langs: [import("shiki/langs/tsx.mjs"), import("shiki/langs/jsx.mjs")],
+      engine: createJavaScriptRegexEngine(),
+    }),
+  );
+  return highlighterPromise;
+}
+
+export function CodeBlock({ code, language }: { code: string; language: ExportLanguage }) {
+  const [highlighted, setHighlighted] = useState<{ code: string; html: string } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getHighlighter().then((highlighter) => {
+      if (cancelled) return;
+      const html = highlighter.codeToHtml(code, { lang: language, theme: "github-light" });
+      setHighlighted({ code, html });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [code, language]);
+
+  // Plain text until Shiki is ready (and whenever the code just changed).
+  if (highlighted?.code !== code) {
+    return <pre className="min-w-max p-4 font-mono text-[13px] leading-relaxed">{code}</pre>;
+  }
+
+  return (
+    <div
+      className="[&_pre]:min-w-max [&_pre]:bg-transparent! [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-[13px] [&_pre]:leading-relaxed"
+      // Shiki escapes the code, so this HTML is safe to inject.
+      dangerouslySetInnerHTML={{ __html: highlighted.html }}
+    />
+  );
+}
