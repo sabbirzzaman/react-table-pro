@@ -6,6 +6,7 @@ import {
   ArrowUpIcon,
   CaretDownIcon,
   PlusIcon,
+  PushPinIcon,
   TrashIcon,
 } from "@phosphor-icons/react";
 import { useState } from "react";
@@ -13,9 +14,21 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+import {
+  PIN_SHADOW_OPACITY_RANGE,
+  PIN_SHADOW_SIZE_RANGE,
+  SHADOW_COLOR_PRESETS,
+} from "../../config";
+import { useAppearanceStore } from "../../store/use-appearance-store";
 import { useColumnsStore } from "../../store/use-columns-store";
 import { useDataStore } from "../../store/use-data-store";
 import type { ColumnConfig } from "../../types";
+import {
+  AppearanceColorField,
+  AppearanceSliderField,
+  AppearanceSwitchField,
+} from "../controls/appearance-fields";
+import { ControlSection } from "../controls/control-section";
 import { ColumnEditor } from "./column-editor";
 
 export function ColumnsPanel() {
@@ -85,7 +98,54 @@ export function ColumnsPanel() {
           Add column
         </Button>
       </div>
+
+      <PinnedColumnsStyle hasPinned={columns.some((column) => column.pin !== "none")} />
     </div>
+  );
+}
+
+/** Table-wide look of pinned columns — shown here, next to where columns get pinned. */
+function PinnedColumnsStyle({ hasPinned }: { hasPinned: boolean }) {
+  const pinShadow = useAppearanceStore((state) => state.appearance.pinShadow);
+
+  return (
+    <ControlSection title="Pinned columns">
+      {!hasPinned && (
+        <p className="text-xs text-muted-foreground">
+          Pin a column (open it above → Pinning) to see these in the preview.
+        </p>
+      )}
+      <AppearanceSwitchField
+        field="pinDivider"
+        label="Divider line"
+        description="Border between pinned and scrolling columns"
+      />
+      <AppearanceSwitchField
+        field="pinShadow"
+        label="Shadow"
+        description="Pinned columns cast a shadow over scrolling ones"
+      />
+      {pinShadow && (
+        <>
+          <AppearanceSliderField
+            field="pinShadowSize"
+            label="Shadow size"
+            {...PIN_SHADOW_SIZE_RANGE}
+          />
+          <AppearanceSliderField
+            field="pinShadowOpacity"
+            label="Shadow strength"
+            unit="%"
+            {...PIN_SHADOW_OPACITY_RANGE}
+          />
+          <AppearanceColorField
+            field="pinShadowColor"
+            label="Shadow color"
+            presets={SHADOW_COLOR_PRESETS}
+          />
+        </>
+      )}
+    </ControlSection>
   );
 }
 
@@ -126,8 +186,16 @@ function ColumnItem({ column, isFirst, isLast, isExpanded, onToggle }: ColumnIte
             <span className="block truncate text-sm font-medium">
               {column.header || "Untitled"}
             </span>
-            <span className="block truncate font-mono text-xs text-muted-foreground">
-              {column.accessorKey}
+            <span className="flex items-center gap-1 truncate font-mono text-xs text-muted-foreground">
+              {column.pin !== "none" && (
+                <PushPinIcon
+                  size={12}
+                  weight="fill"
+                  className="shrink-0 text-primary"
+                  aria-label={`Pinned ${column.pin === "start" ? "left" : "right"}`}
+                />
+              )}
+              <span className="truncate">{column.accessorKey}</span>
             </span>
           </span>
         </button>

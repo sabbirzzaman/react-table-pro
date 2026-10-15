@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-import type { DataTableColumnDef } from "@/components/data-table";
+import { DEFAULT_PIN_WIDTH, type DataTableColumnDef } from "@/components/data-table";
 
 import { DEFAULT_FONT_SIZE, DEFAULT_FONT_WEIGHT, getFontOption } from "../config";
 import type { ColumnAlign, ColumnConfig, Row } from "../types";
@@ -17,23 +17,33 @@ export const ALIGN_CLASSES: Record<ColumnAlign, string> = {
   right: "text-right",
 };
 
-let idCounter = 0;
-const nextColumnId = () => `col-${++idCounter}`;
+// Random rather than a counter: saved columns keep their ids across reloads,
+// and a counter restarting at 1 would collide with them.
+const nextColumnId = () => `col-${Math.random().toString(36).slice(2, 10)}`;
+
+/** Fallbacks for column options (also fills in options missing from older saves). */
+export const COLUMN_DEFAULTS: Omit<ColumnConfig, "id" | "header" | "accessorKey"> = {
+  align: "left",
+  sortable: true,
+  fontFamily: "default",
+  fontSize: DEFAULT_FONT_SIZE,
+  fontWeight: DEFAULT_FONT_WEIGHT,
+  textColor: "",
+  pin: "none",
+  width: DEFAULT_PIN_WIDTH,
+};
 
 export function createColumn(accessorKey: string, rows: Row[]): ColumnConfig {
   const sample = getSampleValue(rows, accessorKey);
   const isNumeric = typeof sample === "number";
 
   return {
+    ...COLUMN_DEFAULTS,
     id: nextColumnId(),
     header: humanize(accessorKey),
     accessorKey,
     align: isNumeric ? "right" : "left",
     sortable: sample === undefined || typeof sample !== "object",
-    fontFamily: "default",
-    fontSize: DEFAULT_FONT_SIZE,
-    fontWeight: DEFAULT_FONT_WEIGHT,
-    textColor: "",
   };
 }
 
@@ -63,6 +73,7 @@ export function toPreviewColumns(columns: ColumnConfig[]): DataTableColumnDef<Ro
     meta: {
       className: ALIGN_CLASSES[column.align],
       cellStyle: getCellStyle(column),
+      ...(column.pin !== "none" && { pin: column.pin, width: column.width }),
     },
   }));
 }

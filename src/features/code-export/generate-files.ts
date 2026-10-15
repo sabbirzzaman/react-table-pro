@@ -12,7 +12,9 @@ export async function generateFiles(
     {
       name: `data-table.${language}`,
       description: "Reusable component with your theme. Save as components/data-table.",
-      source: renderDataTable(input.appearance),
+      source: renderDataTable(input.appearance, {
+        pinning: input.columns.some((column) => column.pin !== "none"),
+      }),
     },
     {
       name: `example-table.${language}`,

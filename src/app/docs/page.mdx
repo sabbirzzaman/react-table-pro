@@ -1,0 +1,576 @@
+# React Table Pro documentation
+
+## Overview
+
+React Table Pro is a visual builder for a **TanStack Table data table**. You design the table on the left, see it live on the right, and export a ready-to-use `data-table.tsx` (or `.jsx`) for your project. No more copying the table from your last project and restyling it by hand.
+
+The exported component handles what every data table needs:
+
+- **Loading and empty states**
+- **Sorting** (click a header)
+- **Pagination**, either client-side or driven by your API
+- **Pinned columns** that stay put while the table scrolls sideways
+- **Your design** (colors, borders, hover style, sizes and footer), kept in a `theme` object at the top of the file so it's easy to adjust later
+
+It also exports an `example-table` file that wires your columns and data to the component, so you can see a working usage straight away.
+
+## Prerequisites
+
+The exported component is plain React, but it builds on a few libraries. Check these before you paste it in.
+
+| Requirement             | Version                         | Why                                                                                                      |
+| ----------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| React                   | 18 or newer (19 tested)         | The component is a React function component.                                                             |
+| Tailwind CSS            | **v4**                          | Styles use v4 syntax such as `bg-(--dt-bg)` and `aria-[current=page]:`. Tailwind v3 won't generate them. |
+| shadcn/ui               | Initialized (`components.json`) | Provides the `cn()` helper at `@/lib/utils` and the `Table` primitives at `@/components/ui/table`.       |
+| `@tanstack/react-table` | **v9**                          | Uses the v9 API (`useTable`, `tableFeatures`). See the note below if you're still on v8.                 |
+| `@phosphor-icons/react` | v2                              | Sort, pagination, loader and empty-state icons.                                                          |
+| Path alias `@/`         | —                               | Imports use `@/components/...` and `@/lib/...`. shadcn sets this up.                                     |
+| TypeScript              | Optional                        | Export `.tsx` for TypeScript projects or `.jsx` for JavaScript ones.                                     |
+
+### Install the dependencies
+
+```bash
+# pnpm
+pnpm add @tanstack/react-table @phosphor-icons/react
+pnpm dlx shadcn@latest add table
+
+# npm
+npm install @tanstack/react-table @phosphor-icons/react
+npx shadcn@latest add table
+
+# yarn
+yarn add @tanstack/react-table @phosphor-icons/react
+yarn dlx shadcn@latest add table
+
+# bun
+bun add @tanstack/react-table @phosphor-icons/react
+bunx --bun shadcn@latest add table
+```
+
+If the project doesn't use shadcn/ui yet, run `npx shadcn@latest init` first. It creates `components.json`, the `@/lib/utils` file with `cn()`, and the CSS theme variables (`--background`, `--muted`, …) the table relies on.
+
+<Callout type="warning">
+  **Still on TanStack Table v8?** The exported file uses the v9 API (`useTable`, `tableFeatures`,
+  `FlexRender`). Upgrade with `pnpm add @tanstack/react-table@9`. Other v8 tables in the project
+  keep working through `useLegacyTable` from `@tanstack/react-table/legacy` while you migrate them.
+</Callout>
+
+### Next.js, Vite and others
+
+The file starts with `"use client"`, which Next.js App Router needs and every other setup ignores. It works in Next.js (App and Pages Router), Vite, Remix/React Router, TanStack Start and Astro (as a React island). The only requirements are the ones in the table above.
+
+## Quick start
+
+1. **Design.** Open the [builder](/) and set colors, layout and footer in the **Style** and **Footer** tabs.
+2. **Load your data.** In the **Data** tab, fetch your API or paste a JSON array. Columns are generated from its keys.
+3. **Shape the columns.** In the **Columns** tab, rename headers, choose which key each column shows, reorder, pin and style them.
+4. **Export.** Click **Export code**, pick **TypeScript** or **JavaScript**, and copy or download both files.
+5. **Add to your project.** Install the [prerequisites](#prerequisites), then save the files:
+
+```text
+src/
+└── components/
+    ├── data-table.tsx          ← exported component (import path: @/components/data-table)
+    └── ui/table.tsx            ← from `shadcn add table`
+src/app/(your-page)/
+    └── example-table.tsx       ← exported example — rename and adapt it
+```
+
+6. **Render it:**
+
+```tsx
+import { ExampleTable } from "./example-table";
+
+export default function Page() {
+  return <ExampleTable />;
+}
+```
+
+## Using the builder
+
+The builder has three areas: the **top bar** (docs, theme, project menu, export), the **sidebar** with four tabs, and the **preview**.
+
+### Style tab
+
+| Control                                  | What it does                                                                                                                                                                                          |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Light table / Dark table                 | Sets all the surface colors at once: background, header, borders, stripes, hover and footer. Text colors go back to _Auto_.                                                                           |
+| Primary color                            | Accent color: active sort icon, active page button, loader, empty-state icon and the hover accent bar. Text on it automatically switches between black and white.                                     |
+| Table background                         | The table's base color.                                                                                                                                                                               |
+| Header background                        | Background of the header row.                                                                                                                                                                         |
+| Border color                             | Outer border, row lines and cell borders.                                                                                                                                                             |
+| Header bottom border                     | Line under the header. Empty means _same as the border color_.                                                                                                                                        |
+| Text color                               | Body text. _Auto_ picks near-black or near-white based on the table background, so text stays readable even when the dashboard theme differs.                                                         |
+| Header text                              | Header labels. _Auto_ uses a muted version of the text color.                                                                                                                                         |
+| Table type                               | **Plain** (row lines), **Striped** (alternating rows, with separate odd/even colors) or **Bordered** (every cell outlined).                                                                           |
+| Sticky header                            | Keeps the header visible while rows scroll. **Max height** sets how tall the table gets before it scrolls.                                                                                            |
+| Hover style                              | **Fill** changes the row background. **Accent bar** adds a colored strip at the start of the row (you set the bar color and width). Both can use a hover background, and clearing it means "no fill". |
+| Border radius, header height, row height | Sizes in pixels.                                                                                                                                                                                      |
+
+### Data tab
+
+The preview, and the exported example, use whichever data you load here.
+
+- **Sample:** three built-in datasets. _Users_ has nested objects and booleans, which is handy for trying out nested keys.
+- **API:** enter an endpoint URL and optionally a **data path** (where the array lives in the response, e.g. `data.items`). Leave the path empty and the builder finds the first array of objects for you. The request comes from your browser, so the API must allow cross-origin requests (CORS). The exported example fetches the same URL in a `useEffect`.
+- **JSON:** paste an array of objects, or an object that contains one.
+
+Loading new data rebuilds the columns from the data's keys. Up to 8 columns are created; add the rest in the Columns tab.
+
+### Columns tab
+
+Each column card can be moved up or down, deleted, or expanded to edit:
+
+| Option                         | What it does                                                                                                                                                     |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Header                         | The column title.                                                                                                                                                |
+| Data key                       | Which value the column shows. The list contains every key in your data, including nested ones like `address.city`, each with a sample value.                     |
+| Alignment                      | Left, center or right, for both the header and the cells. Number columns default to right-aligned.                                                               |
+| Sortable                       | Whether clicking the header sorts by this column.                                                                                                                |
+| Pin column                     | **Left** or **Right** keeps the column visible while the table scrolls sideways. **Pinned width** fixes its width, which the sticky offsets are calculated from. |
+| Font, size, weight, text color | Typography for the column's cells. Google fonts (Inter, Poppins, …) must also be loaded in your app, and the exported example lists the ones it uses.            |
+
+Below the list, **Pinned columns** controls how every pinned column looks: a **divider line** and a **shadow** (size, strength and color) cast over the scrolling columns.
+
+**Add column** adds the first key that isn't shown yet. **Regenerate** rebuilds all columns from the data.
+
+### Footer tab
+
+| Control           | What it does                                                                                                                              |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Pagination        | Splits rows into pages. **Rows per page** sets the page size.                                                                             |
+| Button style      | **Outline**, **Solid** or **Soft** page buttons. The current page always uses the primary color.                                          |
+| Button shape      | **Square**, **Rounded** or **Pill**.                                                                                                      |
+| Show total        | Shows a row count. **Format**: "Showing 1–10 of 42", "1–10 of 42", "Page 1 of 5" or "Total: 42". **Style**: Muted, Bold numbers or Badge. |
+| Footer background | Empty means _same as the table background_.                                                                                               |
+
+With pagination and the total both off, the table has no footer.
+
+### Preview toolbar
+
+- **Desktop / Tablet / Mobile** narrows the preview so you can check horizontal scrolling and pinned columns.
+- **Data / Loading / Empty** shows each state of the table.
+- Click a header to try sorting, and use the page buttons to try pagination.
+
+### Dashboard theme
+
+The sun/moon button switches the builder between **Light**, **Dark** and **System**. While the table's colors are still the default palette, they follow the theme. Once you customize them, they're left alone. The table's text color always follows the **table's own background**, never the dashboard theme.
+
+### Saving and starting over
+
+Everything you change is saved in your browser (localStorage) and restored when you come back. Sample data is saved by name; API and pasted data save their rows (up to 500). To reset, open the **⋯** menu → **Start over**.
+
+## Exporting your table
+
+**Export code** opens a dialog with two files. Each has **Copy** and **Download** buttons.
+
+| File                         | Contents                                                                                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `data-table.tsx` / `.jsx`    | The reusable component: your theme, TanStack setup, the `DataTable` component, the column helper, and the footer and pinning code if you use them. Save it as `components/data-table.tsx`. |
+| `example-table.tsx` / `.jsx` | A row type worked out from your data (TypeScript only), your columns, and your data, either embedded (sample/JSON) or fetched from your API, rendered with `<DataTable />`.                |
+
+The exported component **only contains the features you switched on**. With pagination off, there's no pagination code; with no pinned columns, there's no pinning code. If you need a feature later, switch it on in the builder and export again.
+
+**TypeScript or JavaScript:** both come from the same template. The JavaScript version is the TypeScript one with the types removed.
+
+## Using the DataTable component
+
+```tsx
+import { DataTable, createDataTableColumnHelper } from "@/components/data-table";
+
+type User = { id: number; name: string; email: string; role: string };
+
+const col = createDataTableColumnHelper<User>();
+
+const columns = col.columns([
+  col.accessor("name", { header: "Name" }),
+  col.accessor("email", { header: "Email" }),
+  col.accessor("role", { header: "Role" }),
+]);
+
+export function UsersTable({ users, isLoading }: { users?: User[]; isLoading: boolean }) {
+  return (
+    <DataTable
+      data={users}
+      columns={columns}
+      isLoading={isLoading}
+      getRowId={(user) => String(user.id)}
+    />
+  );
+}
+```
+
+### Props
+
+| Prop                          | Type                                      | Description                                                                                                                                                    |
+| ----------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data`                        | `TData[] \| undefined`                    | The rows. `undefined` is fine while loading.                                                                                                                   |
+| `columns`                     | `DataTableColumnDef<TData>[]`             | Column definitions, usually built with `createDataTableColumnHelper`. Keep them outside the component or memoized (see [Defining columns](#defining-columns)). |
+| `isLoading`                   | `boolean`                                 | Shows the loading state instead of rows.                                                                                                                       |
+| `sorting` / `onSortingChange` | `SortingState` / setter                   | Optional controlled sorting. Leave both out and the table sorts on its own.                                                                                    |
+| `pagination`                  | `{ page, pageSize, total, onPageChange }` | **Server-side** pagination (`page` is 1-based). Leave it out for client-side pagination. Only present when the export has pagination on.                       |
+| `getRowId`                    | `(row, index) => string`                  | A stable id per row, recommended when rows have an id.                                                                                                         |
+| `onRowClick`                  | `(row) => void`                           | Makes rows clickable (adds a pointer cursor).                                                                                                                  |
+| `emptyMessage`                | `ReactNode`                               | Title of the empty state. Default "No data found".                                                                                                             |
+| `className`                   | `string`                                  | Extra classes for the outer wrapper (e.g. margins or `max-w-*`).                                                                                               |
+
+## Defining columns
+
+`createDataTableColumnHelper<Row>()` returns TanStack's column helper, bound to this table's features, so keys and values are type-checked.
+
+```tsx
+const col = createDataTableColumnHelper<Order>();
+
+const columns = col.columns([
+  // 1. A key on the row
+  col.accessor("status", { header: "Status" }),
+
+  // 2. A nested key (dot path)
+  col.accessor("customer.email", { header: "Email" }),
+
+  // 3. A computed value — give it an id
+  col.accessor((order) => order.items.length, { id: "items", header: "Items" }),
+
+  // 4. A custom cell
+  col.accessor("amount", {
+    header: "Amount",
+    meta: { className: "text-right" },
+    cell: (info) => `$${info.getValue().toFixed(2)}`,
+  }),
+
+  // 5. A display column (no data value) — avatars, buttons, menus
+  col.display({
+    id: "actions",
+    header: "",
+    cell: ({ row }) => <OrderMenu order={row.original} />,
+  }),
+]);
+```
+
+- `col.columns([...])` keeps each column's value type (so `info.getValue()` is a `number` in the `amount` column).
+- **Define columns outside the component**, or inside `useMemo`. A new array on every render makes TanStack rebuild the table each time.
+- Columns with an accessor are sortable by default; display columns aren't. Turn sorting off with `enableSorting: false`.
+- In a `cell` function, call `info.getValue()` and `info.row.original` on the `info` object instead of destructuring `getValue`.
+
+### Column `meta`
+
+| Field           | Applies to                | Example                                              |
+| --------------- | ------------------------- | ---------------------------------------------------- |
+| `className`     | Header **and** body cells | `"text-right"`, `"w-[5%]"`, `"hidden md:table-cell"` |
+| `cellClassName` | Body cells only           | `"font-semibold text-[#7c3aed]"`                     |
+| `pin`           | Pinned columns            | `"start"` (left) or `"end"` (right)                  |
+| `width`         | Pinned columns            | `120` (px, default `160`)                            |
+
+`pin` and `width` are only in the exported file when you exported with at least one pinned column.
+
+## Sorting
+
+Clicking a header cycles through the sort directions and back to unsorted (text columns start ascending, number columns descending). The sort icon shows the active direction in the primary color.
+
+**Uncontrolled** (the default): don't pass `sorting`, and the table keeps its own state.
+
+**Controlled:** pass `sorting` and `onSortingChange` when you need the state elsewhere, for example to keep it in the URL or send it to your API:
+
+```tsx
+const [sorting, setSorting] = useState<SortingState>([]);
+
+<DataTable data={data} columns={columns} sorting={sorting} onSortingChange={setSorting} />;
+```
+
+<Callout type="info">
+Sorting happens **in the browser, on the rows you pass in**. With server-side pagination, that means only the current page is sorted. To sort on the server, send `sorting` to your API and add `manualSorting: true` to the `useTable({ ... })` call in `data-table.tsx`, so the table trusts the order your API returns.
+</Callout>
+
+## Pagination
+
+### Client-side
+
+Pass all the rows and leave out the `pagination` prop. The table splits them into pages of `PAGE_SIZE` (the value you chose in the builder; it's a constant near the top of `data-table.tsx`):
+
+```tsx
+<DataTable data={allOrders} columns={columns} />
+```
+
+### Server-side
+
+Pass only the current page, plus the total, and handle page changes yourself (fetch the new page, or update the URL):
+
+```tsx
+const [page, setPage] = useState(1);
+const { data, total, isLoading } = useOrders({ page, pageSize: 10 });
+
+<DataTable
+  data={data}
+  columns={columns}
+  isLoading={isLoading}
+  pagination={{ page, pageSize: 10, total, onPageChange: setPage }}
+/>;
+```
+
+The footer's total text and page buttons are then based on `total`. Your old `{ total, page, limit }` maps to `{ total, page, pageSize: limit, onPageChange }`.
+
+## Pinned columns
+
+Pin columns in the builder, or set `meta.pin` yourself:
+
+```tsx
+col.accessor("id", { header: "ID", meta: { pin: "start", width: 100 } }),
+col.display({
+  id: "actions",
+  header: "",
+  meta: { pin: "end", width: 64 },
+  cell: ({ row }) => <RowMenu row={row.original} />,
+}),
+```
+
+- Pinned columns stick to the left (`"start"`) or right (`"end"`) edge when the table is wider than its container.
+- You don't have to define them first or last: start-pinned columns are moved to the front and end-pinned columns to the back automatically.
+- Each pinned column gets a fixed `width` (default 160px), because the sticky offsets add up those widths. Wider content is cut off at the column edge.
+- `start`/`end` follow the text direction, so in right-to-left layouts they flip automatically.
+
+## Migrating from your old DataTable
+
+If your existing table looks like the one below (`structure`, `setSorting`, and `pagination` with `limit`), here's what changes:
+
+| Before                                                          | After                                                                                          |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `import DataTable from "@/components/common/data-table"`        | `import { DataTable, createDataTableColumnHelper } from "@/components/data-table"`             |
+| `structure={[...]}` (inline)                                    | `columns={columns}`, with `columns` defined outside the component using the helper             |
+| `setSorting={setSorting}`                                       | `onSortingChange={setSorting}`                                                                 |
+| `pagination={{ total, page, limit }}` + router inside the table | `pagination={{ total, page, pageSize, onPageChange }}`, and you choose what a page change does |
+| `id: "user.firstName"` + custom `cell`                          | `col.accessor((row) => ..., { id: "name", cell })`, which stays sortable                       |
+| `id: "avatar"` / `id: "actions"`                                | `col.display({ id, header: "", cell })`                                                        |
+| `meta: { className: "w-[5%]" }`                                 | Unchanged                                                                                      |
+| `row.original?.user?.firstName`                                 | `row.original.user.firstName` (typed, no optional chaining needed)                             |
+
+Here's a full patients page rewritten for the new component:
+
+```tsx
+"use client";
+
+import type { SortingState } from "@tanstack/react-table";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+
+import Tabbar from "@/components/common/tabbar";
+import { DataTable, createDataTableColumnHelper } from "@/components/data-table";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import usePatientList from "@/data/patients/usePatientList";
+import { imageURL } from "@/lib/utils";
+import getAvatarFallback from "@/utils/getAvatarFallback";
+
+import AddNewPatient from "./_components/add-new-patient";
+import PatientTableMenu from "./_components/patient-table-menu";
+
+type Patient = {
+  id: number;
+  userId: number;
+  user: {
+    firstName: string;
+    lastName: string;
+    lastActivity?: string | null;
+    nextActivity?: string | null;
+    assessments: { assessmentDate?: string; score: number }[];
+  };
+};
+
+const fullName = (patient: Patient) => `${patient.user.firstName} ${patient.user.lastName}`;
+const patientHref = (patient: Patient) => `/patients/${patient.id}?user=${patient.userId}`;
+const formatDate = (value?: string | null) =>
+  value ? new Date(value).toLocaleDateString() : "N/A";
+const scoreVariant = (score: number) =>
+  score <= 2 ? "success" : score <= 7 ? "warning" : "destructive";
+
+const col = createDataTableColumnHelper<Patient>();
+
+// Outside the component, so the reference stays stable between renders.
+const columns = col.columns([
+  col.accessor("id", { header: "ID", meta: { className: "w-[5%]" } }),
+  col.display({
+    id: "avatar",
+    header: "",
+    meta: { className: "w-10" },
+    cell: ({ row }) => (
+      <Link href={patientHref(row.original)}>
+        <Avatar className="h-8 w-8 rounded-full">
+          <AvatarImage src={imageURL("/")} />
+          <AvatarFallback>{getAvatarFallback(fullName(row.original))}</AvatarFallback>
+        </Avatar>
+      </Link>
+    ),
+  }),
+  col.accessor(fullName, {
+    id: "name",
+    header: "Name",
+    cell: (info) => (
+      <Link href={patientHref(info.row.original)} className="font-semibold">
+        {info.getValue()}
+      </Link>
+    ),
+  }),
+  col.accessor((patient) => patient.user.lastActivity ?? "", {
+    id: "lastActivity",
+    header: "Last Activity",
+    meta: { cellClassName: "font-semibold" },
+    cell: (info) => formatDate(info.getValue()),
+  }),
+  col.accessor((patient) => patient.user.nextActivity ?? "", {
+    id: "nextActivity",
+    header: "Next Activity",
+    meta: { cellClassName: "font-semibold" },
+    cell: (info) => formatDate(info.getValue()),
+  }),
+  col.accessor((patient) => patient.user.assessments[0]?.assessmentDate ?? "", {
+    id: "lastAssessment",
+    header: "Last Assessment",
+    cell: (info) => {
+      const assessment = info.row.original.user.assessments[0];
+      return (
+        <div className="flex items-center gap-2">
+          {assessment?.assessmentDate && (
+            <Badge variant={scoreVariant(assessment.score)}>{assessment.score}</Badge>
+          )}
+          <p className="font-semibold">{formatDate(info.getValue())}</p>
+        </div>
+      );
+    },
+  }),
+  col.display({
+    id: "actions",
+    header: "",
+    meta: { pin: "end", width: 64 }, // stays visible on small screens
+    cell: ({ row }) => <PatientTableMenu patient={row.original} />,
+  }),
+]);
+
+export default function Patients() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const { data, meta, isLoading } = usePatientList();
+
+  // The table no longer knows about the router — you decide what a page change does.
+  const goToPage = (page: number) => {
+    const params = new URLSearchParams(searchParams);
+    params.set("page", String(page));
+    router.push(`${pathname}?${params}`);
+  };
+
+  return (
+    <>
+      <Tabbar>
+        <div className="flex items-center justify-end">
+          <AddNewPatient />
+        </div>
+      </Tabbar>
+      <div className="p-6">
+        <DataTable
+          data={data}
+          columns={columns}
+          isLoading={isLoading}
+          sorting={sorting}
+          onSortingChange={setSorting}
+          getRowId={(patient) => String(patient.id)}
+          pagination={{
+            page: meta?.currentPage ?? 1,
+            pageSize: meta?.perPage ?? 10,
+            total: meta?.total ?? 0,
+            onPageChange: goToPage,
+          }}
+        />
+      </div>
+    </>
+  );
+}
+```
+
+<Callout type="tip">
+The `meta: { pin: "end" }` on the actions column needs an export with column pinning, so pin any column in the builder before exporting. Otherwise, just remove that line.
+</Callout>
+
+## Customizing after export
+
+### The theme object
+
+Every color and size lives in the `theme` object at the top of `data-table.tsx`. Change a value there and the whole table updates:
+
+| Variable                                                                     | Controls                                                                 |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `--dt-primary`                                                               | Accent color (sort icon, active page, loader, hover bar).                |
+| `--dt-primary-foreground`                                                    | Text on the primary color (active page number).                          |
+| `--dt-primary-soft`                                                          | Light tint of the primary (empty-state icon, soft buttons, badge total). |
+| `--dt-bg`                                                                    | Table background.                                                        |
+| `--dt-header-bg`                                                             | Header background.                                                       |
+| `--dt-border` / `--dt-header-border`                                         | Borders / line under the header.                                         |
+| `--dt-text` / `--dt-text-muted` / `--dt-header-text`                         | Body text / secondary text / header labels.                              |
+| `--dt-stripe-odd` / `--dt-stripe-even`                                       | Striped row colors.                                                      |
+| `--dt-row-hover`                                                             | Row background on hover.                                                 |
+| `--dt-hover-bar` / `--dt-hover-bar-width`                                    | Accent-bar hover color and width.                                        |
+| `--dt-footer-bg`                                                             | Footer background.                                                       |
+| `--dt-control-hover`                                                         | Hover background of the page buttons.                                    |
+| `--dt-pin-shadow-*`                                                          | Pinned-column shadow color and shape.                                    |
+| `--dt-radius` / `--dt-row-height` / `--dt-header-height` / `--dt-max-height` | Sizes.                                                                   |
+
+Only the variables your design uses are included. Several reference each other (e.g. `"--dt-header-border": "var(--dt-border)"`), so changing `--dt-border` updates both.
+
+### Light and dark mode in your app
+
+The exported colors are fixed values, so the table looks the same in any app theme. To make it follow your app's dark mode, point the variables at your theme tokens:
+
+```ts
+const theme = {
+  "--dt-bg": "var(--background)",
+  "--dt-header-bg": "var(--muted)",
+  "--dt-border": "var(--border)",
+  "--dt-text": "var(--foreground)",
+  // ...
+} as CSSProperties;
+```
+
+### Other common changes
+
+- **Page size:** change `PAGE_SIZE`.
+- **More TanStack features** (filtering, row selection, column visibility…): add them to `tableFeatures({ ... })` in `data-table.tsx`, and every table built with the component gets them.
+- **Texts:** "Loading...", "No data found" (the `emptyMessage` default) and the total text are plain strings in `data-table.tsx`, easy to translate (e.g. wrap them in `t()` if you use i18next).
+
+## Troubleshooting
+
+| Problem                                      | Fix                                                                                                                                                        |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cannot find module '@/components/ui/table'` | Run `npx shadcn@latest add table`.                                                                                                                         |
+| `Cannot find module '@/lib/utils'`           | Run `npx shadcn@latest init`, or create the file with a `cn()` helper (`clsx` + `tailwind-merge`).                                                         |
+| No styles, or colors and sizes ignored       | The project needs **Tailwind v4**, and Tailwind must scan the folder where you saved `data-table.tsx`.                                                     |
+| `useTable` is not exported                   | You're on TanStack Table v8. Install v9 (see [Prerequisites](#prerequisites)).                                                                             |
+| The table re-renders or resets constantly    | `columns` (or the `data` fallback) is a new array on every render. Move `columns` outside the component or wrap it in `useMemo`.                           |
+| Sorting only sorts the current page          | Expected with server-side pagination. See [Sorting](#sorting) for server sorting.                                                                          |
+| Pinned column doesn't stick                  | The table must be wider than its container (it only sticks while scrolling sideways), and the export must include pinning (pin a column before exporting). |
+| API fetch fails in the builder               | The API blocks cross-origin browser requests (CORS). Paste a sample response in the **JSON** tab instead.                                                  |
+| A Google font doesn't show up                | Load it in your app (e.g. `next/font/google`). The exported example lists the fonts it uses.                                                               |
+
+## Working on React Table Pro
+
+React Table Pro itself is a Next.js 16 app. To run it locally:
+
+```bash
+pnpm install
+pnpm dev          # http://localhost:3000
+```
+
+| Script              | What it does                                                                                                                      |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`        | Type-check, lint and format check. Run before a pull request.                                                                     |
+| `pnpm check:export` | Generates exported code for every sample and option preset, then type-checks and lints it, including the migration example above. |
+| `pnpm format`       | Format everything with Prettier.                                                                                                  |
+
+The code is organized by responsibility:
+
+- `src/components/data-table/`: the live `DataTable`, its appearance model (`getTableClasses`, `getAppearanceVars`), pagination and pinning helpers.
+- `src/features/playground/`: the builder UI, stores (with localStorage saving) and sample data.
+- `src/features/code-export/`: the export templates. They're written once in TSX and turned into JSX automatically.
+- `src/app/docs/page.mdx`: this page.
+
+The preview and the export use the same class-name function, so they can't drift apart. The README lists the steps for adding a new style option or column option.

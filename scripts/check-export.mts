@@ -1,17 +1,43 @@
 /**
- * Generates the exported files for every sample dataset (TSX + JSX, all variants)
- * into src/__export_check__/, so `pnpm check:export` can type-check and lint them.
+ * Generates the exported files for every sample dataset × a set of appearance
+ * presets (TSX + JSX) into src/__export_check__/, so `pnpm check:export` can
+ * type-check and lint them. Add a preset here when you add an option that
+ * changes the generated code.
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
-import { type TableVariant, defaultAppearance } from "@/components/data-table/appearance";
+import { type TableAppearance, defaultAppearance } from "@/components/data-table/appearance";
 import { generateFiles } from "@/features/code-export/generate-files";
 import { SAMPLE_DATASETS, SAMPLE_DATASET_IDS } from "@/features/playground/data/samples";
 import { createColumnsFromRows } from "@/features/playground/lib/columns";
 import type { DataSource } from "@/features/playground/types";
 
 const OUT_DIR = "src/__export_check__";
-const VARIANTS: TableVariant[] = ["plain", "striped", "bordered"];
+
+const PRESETS: Record<string, Partial<TableAppearance>> = {
+  default: {},
+  "striped-bar-no-total": {
+    variant: "striped",
+    hoverStyle: "bar",
+    hoverColor: "",
+    showTotal: false,
+    paginationButtonStyle: "solid",
+    paginationButtonShape: "pill",
+  },
+  "bordered-sticky-pages": {
+    variant: "bordered",
+    stickyHeader: true,
+    headerBorderColor: "#94a3b8",
+    totalFormat: "pages",
+    totalStyle: "badge",
+    paginationButtonStyle: "soft",
+    paginationButtonShape: "square",
+  },
+  "total-only": { pagination: false, totalFormat: "total", footerBackground: "#f8fafc" },
+  "total-only-pages": { pagination: false, totalFormat: "pages" },
+  "total-only-range": { pagination: false, totalFormat: "range", totalStyle: "muted" },
+  "no-footer": { pagination: false, showTotal: false },
+};
 
 rmSync(OUT_DIR, { recursive: true, force: true });
 
@@ -21,6 +47,11 @@ for (const [index, datasetId] of SAMPLE_DATASET_IDS.entries()) {
   // Exercise typography options on a couple of columns.
   Object.assign(columns[0], { fontFamily: "dm-sans", fontWeight: 600, textColor: "#7c3aed" });
   Object.assign(columns[1], { fontSize: 16, align: "center", sortable: false });
+  // Pin a column on each side in some datasets, none in others.
+  if (index !== 1) {
+    Object.assign(columns[0], { pin: "start", width: 140 });
+    Object.assign(columns[columns.length - 1], { pin: "end" });
+  }
 
   // Alternate between inline data and an API source.
   const source: DataSource =
@@ -28,25 +59,80 @@ for (const [index, datasetId] of SAMPLE_DATASET_IDS.entries()) {
       ? { type: "api", url: "https://example.com/api", dataPath: "data.items" }
       : { type: "sample", datasetId };
 
-  const appearance = {
-    ...defaultAppearance,
-    variant: VARIANTS[index % VARIANTS.length],
-    stickyHeader: index % 2 === 0,
-  };
+  for (const [presetName, preset] of Object.entries(PRESETS)) {
+    const appearance = { ...defaultAppearance, ...preset };
 
-  for (const language of ["tsx", "jsx"] as const) {
-    const dir = `${OUT_DIR}/${datasetId}-${language}`;
-    mkdirSync(dir, { recursive: true });
+    for (const language of ["tsx", "jsx"] as const) {
+      const dir = `${OUT_DIR}/${datasetId}-${presetName}-${language}`;
+      mkdirSync(dir, { recursive: true });
 
-    const files = await generateFiles({ appearance, columns, rows, source }, language);
-    for (const file of files) {
-      // The example imports "@/components/data-table"; point it at the generated sibling instead.
-      writeFileSync(
-        `${dir}/${file.name}`,
-        file.code.replace('"@/components/data-table"', '"./data-table"'),
-      );
+      const files = await generateFiles({ appearance, columns, rows, source }, language);
+      for (const file of files) {
+        // The example imports "@/components/data-table"; point it at the generated sibling instead.
+        writeFileSync(
+          `${dir}/${file.name}`,
+          file.code.replace('"@/components/data-table"', '"./data-table"'),
+        );
+      }
     }
   }
 }
 
+await writeDocsExample();
+
 console.log(`Generated export fixtures in ${OUT_DIR}`);
+
+/**
+ * The docs' migration example, extracted from page.mdx and checked against an export
+ * with pagination + pinning — so the docs can't drift from the real component API.
+ */
+async function writeDocsExample() {
+  const dir = `${OUT_DIR}/docs-migration-example`;
+  mkdirSync(dir, { recursive: true });
+
+  const rows = SAMPLE_DATASETS.orders.rows;
+  const columns = createColumnsFromRows(rows);
+  columns[0].pin = "start";
+  const [dataTable] = await generateFiles(
+    {
+      appearance: defaultAppearance,
+      columns,
+      rows,
+      source: { type: "sample", datasetId: "orders" },
+    },
+    "tsx",
+  );
+  writeFileSync(`${dir}/data-table.tsx`, dataTable.code);
+
+  const mdx = readFileSync("src/app/docs/page.mdx", "utf8");
+  const example = [...mdx.matchAll(/```tsx\n([\s\S]*?)```/g)]
+    .map((match) => match[1])
+    .find((code) => code.includes("export default function Patients"));
+  if (!example) throw new Error("Migration example not found in src/app/docs/page.mdx");
+
+  // App-specific imports → stubs; the DataTable import → the generated file.
+  const STUB_IMPORTS: Record<string, string> = {
+    'import Tabbar from "@/components/common/tabbar";': 'import { Tabbar } from "./stubs";',
+    'import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";':
+      'import { Avatar, AvatarFallback, AvatarImage } from "./stubs";',
+    'import { Badge } from "@/components/ui/badge";': 'import { Badge } from "./stubs";',
+    'import usePatientList from "@/data/patients/usePatientList";':
+      'import { usePatientList } from "./stubs";',
+    'import { imageURL } from "@/lib/utils";': 'import { imageURL } from "./stubs";',
+    'import getAvatarFallback from "@/utils/getAvatarFallback";':
+      'import { getAvatarFallback } from "./stubs";',
+    'import AddNewPatient from "./_components/add-new-patient";':
+      'import { AddNewPatient } from "./stubs";',
+    'import PatientTableMenu from "./_components/patient-table-menu";':
+      'import { PatientTableMenu } from "./stubs";',
+    '"@/components/data-table"': '"./data-table"',
+  };
+  let code = example;
+  for (const [from, to] of Object.entries(STUB_IMPORTS)) {
+    if (!code.includes(from)) throw new Error(`Docs example no longer contains: ${from}`);
+    code = code.replace(from, to);
+  }
+
+  writeFileSync(`${dir}/patients-page.tsx`, code);
+  copyFileSync("scripts/doc-examples/stubs.tsx", `${dir}/stubs.tsx`);
+}

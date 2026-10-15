@@ -45,6 +45,7 @@ function renderColumn(column: ColumnConfig, rows: Row[], id: string | null): str
   const meta = [
     column.align !== "left" && `className: ${str(ALIGN_CLASSES[column.align])}`,
     getCellClassName(column) && `cellClassName: ${str(getCellClassName(column))}`,
+    column.pin !== "none" && `pin: ${str(column.pin)}, width: ${column.width}`,
   ].filter(Boolean);
   if (meta.length) props.push(`meta: { ${meta.join(", ")} }`);
 

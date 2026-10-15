@@ -7,7 +7,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
-import { FONT_OPTIONS, FONT_SIZE_RANGE, FONT_WEIGHTS, PRIMARY_PRESETS } from "../../config";
+import {
+  FONT_OPTIONS,
+  FONT_SIZE_RANGE,
+  FONT_WEIGHTS,
+  PRIMARY_PRESETS,
+  PIN_OPTIONS,
+  PIN_WIDTH_RANGE,
+} from "../../config";
 import { humanize, previewValue } from "../../lib/format-value";
 import { getSampleValue } from "../../lib/object-paths";
 import { useColumnsStore } from "../../store/use-columns-store";
@@ -16,6 +23,7 @@ import type { ColumnAlign, ColumnConfig, FontId } from "../../types";
 import { ColorControl } from "../controls/color-control";
 import { SelectControl } from "../controls/select-control";
 import { SliderControl } from "../controls/slider-control";
+import { SegmentedControl } from "../controls/segmented-control";
 import { SwitchControl } from "../controls/switch-control";
 
 const ALIGN_OPTIONS = [
@@ -89,6 +97,30 @@ export function ColumnEditor({ column }: { column: ColumnConfig }) {
         checked={column.sortable}
         onChange={(sortable) => update({ sortable })}
       />
+
+      <div className="space-y-5 border-t pt-4">
+        <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+          Pinning
+        </p>
+        <SegmentedControl
+          label="Pin column"
+          value={column.pin}
+          onChange={(pin) => update({ pin })}
+          options={PIN_OPTIONS}
+        />
+        {column.pin !== "none" ? (
+          <SliderControl
+            label="Pinned width"
+            value={column.width}
+            onChange={(width) => update({ width })}
+            {...PIN_WIDTH_RANGE}
+          />
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Pinned columns stay visible while the table scrolls sideways. Try the Mobile preview.
+          </p>
+        )}
+      </div>
 
       <div className="space-y-5 border-t pt-4">
         <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">

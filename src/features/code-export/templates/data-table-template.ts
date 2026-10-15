@@ -1,17 +1,41 @@
-import { type TableAppearance, getAppearanceVars, getTableClasses } from "@/components/data-table";
+import {
+  TOTAL_FORMATS,
+  type TableAppearance,
+  type TableClasses,
+  type TotalFormat,
+  getAppearanceVars,
+  getTableClasses,
+  hasFooter,
+  splitTotalTemplate,
+} from "@/components/data-table";
 
 const str = (value: string) => JSON.stringify(value);
+
+/** Include `text` only when `condition` holds — keeps the template readable. */
+const when = (condition: boolean, text: string) => (condition ? text : "");
 
 /**
  * Source of the exported `data-table.tsx`.
  *
  * Written as TSX — the JSX version is produced by stripping types (see format-code.ts),
  * so this is the only template to maintain. Class names come from `getTableClasses`,
- * the same function the live preview uses.
+ * the same function the live preview uses. Pagination and footer code is only
+ * emitted when those options are on.
  */
-export function renderDataTable(appearance: TableAppearance): string {
+export type DataTableTemplateOptions = {
+  /** Emit column pinning support (only when some column is pinned). */
+  pinning: boolean;
+};
+
+export function renderDataTable(
+  appearance: TableAppearance,
+  { pinning }: DataTableTemplateOptions,
+): string {
   const c = getTableClasses(appearance);
-  const theme = Object.entries(getAppearanceVars(appearance))
+  const paginated = appearance.pagination;
+  const footer = hasFooter(appearance) ? getFooterParts(appearance, c) : null;
+
+  const theme = Object.entries(getAppearanceVars(appearance, { pinning }))
     .map(([name, value]) => `  ${str(name)}: ${str(value)},`)
     .join("\n");
 
@@ -19,6 +43,7 @@ export function renderDataTable(appearance: TableAppearance): string {
 
 import {
   CaretDownIcon,
+  ${when(paginated, "CaretLeftIcon,\n  CaretRightIcon,")}
   CaretUpDownIcon,
   CaretUpIcon,
   CircleNotchIcon,
@@ -28,12 +53,15 @@ import {
   type ColumnDef,
   type Header,
   type OnChangeFn,
+  ${when(paginated, "type PaginationState,")}
   type RowData,
   type SortingState,
   FlexRender,
   createColumnHelper,
+  ${when(paginated, "createPaginatedRowModel,")}
   createSortedRowModel,
   metaHelper,
+  ${when(paginated, "rowPaginationFeature,")}
   rowSortingFeature,
   sortFn_alphanumeric,
   sortFn_basic,
@@ -42,7 +70,7 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode${when(paginated, ", useState")} } from "react";
 
 import {
   Table,
@@ -61,14 +89,21 @@ import { cn } from "@/lib/utils";
 const theme = {
 ${theme}
 } as CSSProperties;
-
+${when(paginated, `\nconst PAGE_SIZE = ${appearance.pageSize};\n`)}
 /* -------------------------------------------------------------------------- */
-/* Features: register more TanStack features here (pagination, filtering...)  */
+/* Features: register more TanStack features here (filtering, selection...)   */
 /* -------------------------------------------------------------------------- */
 
 type DataTableColumnMeta = {
   className?: string;
-  cellClassName?: string;
+  cellClassName?: string;${when(
+    pinning,
+    `
+  /** "start" = left, "end" = right (in left-to-right layouts). */
+  pin?: ColumnPin;
+  /** Fixed width (px) for a pinned column. */
+  width?: number;`,
+  )}
 };
 
 export const dataTableFeatures = tableFeatures({
@@ -80,6 +115,7 @@ export const dataTableFeatures = tableFeatures({
     datetime: sortFn_datetime,
     text: sortFn_text,
   },
+  ${when(paginated, "rowPaginationFeature,\n  paginatedRowModel: createPaginatedRowModel(),")}
   // Column meta: className applies to header + body cells, cellClassName to body cells only.
   columnMeta: metaHelper<DataTableColumnMeta>(),
 });
@@ -100,13 +136,24 @@ export function createDataTableColumnHelper<TData extends RowData>() {
 
 // Stable fallback — a new [] every render would recompute the row models.
 const EMPTY_DATA: never[] = [];
-
+${when(
+  paginated,
+  `
+export type DataTableServerPagination = {
+  page: number;
+  pageSize: number;
+  total: number;
+  onPageChange: (page: number) => void;
+};
+`,
+)}
 type DataTableProps<TData extends RowData> = {
   data: TData[] | undefined;
   columns: DataTableColumnDef<TData>[];
   isLoading?: boolean;
   sorting?: SortingState;
   onSortingChange?: OnChangeFn<SortingState>;
+  ${when(paginated, "pagination?: DataTableServerPagination;")}
   getRowId?: (row: TData, index: number) => string;
   onRowClick?: (row: TData) => void;
   emptyMessage?: ReactNode;
@@ -119,23 +166,22 @@ export function DataTable<TData extends RowData>({
   isLoading = false,
   sorting,
   onSortingChange,
+  ${when(paginated, "pagination,")}
   getRowId,
   onRowClick,
   emptyMessage = "No data found",
   className,
 }: DataTableProps<TData>) {
-  const table = useTable({
-    features: dataTableFeatures,
-    columns,
-    data: data ?? EMPTY_DATA,
-    getRowId,
-    // Controlled sorting is optional — without it the table sorts on its own.
-    ...(sorting ? { state: { sorting } } : {}),
-    ...(onSortingChange ? { onSortingChange } : {}),
-  });
+${paginated ? renderPaginatedTable() : renderSimpleTable()}
 
   const rows = table.getRowModel().rows;
-
+${when(
+  pinning,
+  `
+  // Sticky offsets for columns with meta.pin; pinned columns render first/last.
+  const pinLayout = getPinLayout(sortByPin(table.getAllLeafColumns(), (column) => column));
+`,
+)}
   return (
     <div style={theme} className={cn(${str(c.wrapper)}, className)}>
       {isLoading ? (
@@ -143,54 +189,61 @@ export function DataTable<TData extends RowData>({
       ) : !rows.length ? (
         <DataTableEmpty message={emptyMessage} />
       ) : (
-        <Table className=${str(c.table)}>
-          <TableHeader className=${str(c.header)}>
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id} className=${str(c.headerRow)}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead
-                    key={header.id}
-                    colSpan={header.colSpan}
-                    aria-sort={getAriaSort(header)}
-                    className={cn(
-                      ${str(c.head)},
-                      header.column.columnDef.meta?.className,
-                    )}
-                  >
-                    {header.isPlaceholder ? null : <HeaderContent header={header} />}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
+        <>
+          <Table className=${str(c.table)}>
+            <TableHeader className=${str(c.header)}>
+              {table.getHeaderGroups().map((headerGroup) => (
+                <TableRow key={headerGroup.id} className=${str(c.headerRow)}>
+                  {${pinning ? "sortByPin(headerGroup.headers, (header) => header.column)" : "headerGroup.headers"}.map((header) => (
+                    <TableHead
+                      key={header.id}
+                      colSpan={header.colSpan}
+                      aria-sort={getAriaSort(header)}
+                      ${when(pinning, "style={pinLayout.get(header.column.id)?.style}")}
+                      className={cn(
+                        ${str(c.head)},
+                        ${when(pinning, 'getPinClassName(pinLayout.get(header.column.id), "head"),')}
+                        header.column.columnDef.meta?.className,
+                      )}
+                    >
+                      {header.isPlaceholder ? null : <HeaderContent header={header} />}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              ))}
+            </TableHeader>
 
-          <TableBody>
-            {rows.map((row, index) => (
-              <TableRow
-                key={row.id}
-                onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                className={cn(
-                  ${str(c.row)},
-                  onRowClick ? "cursor-pointer" : "cursor-default",
-                )}
-              >
-                {row.getAllCells().map((cell) => (
-                  <TableCell
-                    key={cell.id}
-                    className={cn(
-                      ${str(c.cell)},
-                      index === rows.length - 1 && ${str(c.lastRowCell)},
-                      cell.column.columnDef.meta?.className,
-                      cell.column.columnDef.meta?.cellClassName,
-                    )}
-                  >
-                    <FlexRender cell={cell} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            <TableBody>
+              {rows.map((row, index) => (
+                <TableRow
+                  key={row.id}
+                  onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                  className={cn(
+                    ${str(c.row)},
+                    onRowClick ? "cursor-pointer" : "cursor-default",
+                  )}
+                >
+                  {${pinning ? "sortByPin(row.getAllCells(), (cell) => cell.column)" : "row.getAllCells()"}.map((cell) => (
+                    <TableCell
+                      key={cell.id}
+                      ${when(pinning, "style={pinLayout.get(cell.column.id)?.style}")}
+                      className={cn(
+                        ${str(c.cell)},
+                        index === rows.length - 1 && ${str(c.lastRowCell)},
+                        ${when(pinning, 'getPinClassName(pinLayout.get(cell.column.id), "cell"),')}
+                        cell.column.columnDef.meta?.className,
+                        cell.column.columnDef.meta?.cellClassName,
+                      )}
+                    >
+                      <FlexRender cell={cell} />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          ${footer ? footer.usage : ""}
+        </>
       )}
     </div>
   );
@@ -219,7 +272,7 @@ function HeaderContent<TData extends RowData>({
       <SortIcon
         size={14}
         weight="bold"
-        className={sorted ? "text-(--dt-primary)" : "text-muted-foreground/50"}
+        className={sorted ? "text-(--dt-primary)" : "text-(--dt-header-text)/50"}
       />
     </button>
   );
@@ -231,10 +284,10 @@ function getAriaSort<TData extends RowData>(header: Header<DataTableFeatures, TD
   if (sorted === "desc") return "descending";
   return header.column.getCanSort() ? "none" : undefined;
 }
-
+${when(pinning, renderPinningSource(c))}${footer ? footer.component : ""}${when(paginated, PAGE_ITEMS_SOURCE)}
 function DataTableLoading() {
   return (
-    <div className="flex h-56 w-full items-center justify-center gap-2 text-sm text-muted-foreground">
+    <div className="flex h-56 w-full items-center justify-center gap-2 text-sm text-(--dt-text-muted)">
       <CircleNotchIcon size={20} weight="bold" className="animate-spin text-(--dt-primary)" />
       Loading...
     </div>
@@ -249,11 +302,272 @@ function DataTableEmpty({ message }: { message: ReactNode }) {
       </div>
       <div className="space-y-1">
         <p className="text-sm font-semibold">{message}</p>
-        <p className="max-w-xs text-sm text-muted-foreground">
+        <p className="max-w-xs text-sm text-(--dt-text-muted)">
           Once there is data, it will show up here.
         </p>
       </div>
     </div>
+  );
+}
+`;
+}
+
+function renderSimpleTable() {
+  return `  const table = useTable({
+    features: dataTableFeatures,
+    columns,
+    data: data ?? EMPTY_DATA,
+    getRowId,
+    // Controlled sorting is optional — without it the table sorts on its own.
+    ...(sorting ? { state: { sorting } } : {}),
+    ...(onSortingChange ? { onSortingChange } : {}),
+  });`;
+}
+
+function renderPaginatedTable() {
+  return `  // Pass \`pagination\` for server-side paging (data = the current page);
+  // leave it out and the table pages through \`data\` itself.
+  const [pageIndex, setPageIndex] = useState(0);
+  const paginationState: PaginationState = pagination
+    ? { pageIndex: pagination.page - 1, pageSize: pagination.pageSize }
+    : { pageIndex, pageSize: PAGE_SIZE };
+
+  const table = useTable({
+    features: dataTableFeatures,
+    columns,
+    data: data ?? EMPTY_DATA,
+    getRowId,
+    // Controlled sorting is optional — without it the table sorts on its own.
+    state: { ...(sorting ? { sorting } : {}), pagination: paginationState },
+    ...(onSortingChange ? { onSortingChange } : {}),
+    onPaginationChange: (updater) => {
+      const next = typeof updater === "function" ? updater(paginationState) : updater;
+      if (pagination) pagination.onPageChange(next.pageIndex + 1);
+      else setPageIndex(next.pageIndex);
+    },
+    manualPagination: !!pagination,
+    rowCount: pagination?.total,
+  });`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Footer                                                                     */
+/* -------------------------------------------------------------------------- */
+
+type FooterProp = "page" | "pageCount" | "pageSize" | "total" | "onPageChange";
+
+const FOOTER_PROP_TYPES: Record<FooterProp, string> = {
+  page: "number",
+  pageCount: "number",
+  pageSize: "number",
+  total: "number",
+  onPageChange: "(page: number) => void",
+};
+
+const FOOTER_PROP_VALUES: Record<FooterProp, string> = {
+  page: "paginationState.pageIndex + 1",
+  pageCount: "table.getPageCount()",
+  pageSize: "paginationState.pageSize",
+  total: "table.getRowCount()",
+  onPageChange: "(page) => table.setPageIndex(page - 1)",
+};
+
+/**
+ * The footer component and its call site. Props are derived from what the
+ * chosen total format and pagination actually use, so nothing is left unused.
+ */
+function getFooterParts(appearance: TableAppearance, c: TableClasses) {
+  const paginated = appearance.pagination;
+  const segments = appearance.showTotal ? totalSegments(appearance.totalFormat) : [];
+  const uses = (key: string) => segments.some((s) => s.type === "value" && s.key === key);
+
+  // Without pagination everything is one page: from = 1, to = total.
+  const expressions: Record<string, string> = paginated
+    ? { from: "from", to: "to", total: "total", page: "page", pageCount: "pageCount" }
+    : { from: "1", to: "total", total: "total", page: "1", pageCount: "1" };
+
+  const needsFrom = paginated && uses("from");
+  const needsTo = paginated && uses("to");
+
+  const props = new Set<FooterProp>();
+  if (paginated) ["page", "pageCount", "onPageChange"].forEach((p) => props.add(p as FooterProp));
+  if (needsFrom || needsTo) props.add("pageSize");
+  if (needsFrom || needsTo || uses("total") || (!paginated && uses("to"))) props.add("total");
+
+  const propList = [...props];
+  const unpaginatedValues: Partial<Record<FooterProp, string>> = { total: "rows.length" };
+
+  const usage = `<DataTableFooter ${propList
+    .map((p) => `${p}={${paginated ? FOOTER_PROP_VALUES[p] : unpaginatedValues[p]}}`)
+    .join(" ")} />`;
+
+  const total = appearance.showTotal
+    ? `<p className=${str(c.total)}>
+        ${segments
+          .map((s) =>
+            s.type === "text"
+              ? s.value
+              : `<span className=${str(["tabular-nums", c.totalValue].filter(Boolean).join(" "))}>${asJsxValue(expressions[s.key])}</span>`,
+          )
+          .join("")}
+      </p>`
+    : "";
+
+  const nav = paginated
+    ? `<nav aria-label="Pagination" className=${str(c.pagination)}>
+        <button
+          type="button"
+          className={PAGE_BUTTON_CLASS}
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+          aria-label="Previous page"
+        >
+          <CaretLeftIcon size={16} weight="bold" />
+        </button>
+        {getPageItems(page, pageCount).map((item) =>
+          typeof item === "number" ? (
+            <button
+              key={item}
+              type="button"
+              className={PAGE_BUTTON_CLASS}
+              aria-current={item === page ? "page" : undefined}
+              onClick={() => onPageChange(item)}
+            >
+              {item}
+            </button>
+          ) : (
+            <span key={item} className=${str(c.pageEllipsis)}>
+              …
+            </span>
+          ),
+        )}
+        <button
+          type="button"
+          className={PAGE_BUTTON_CLASS}
+          disabled={page >= pageCount}
+          onClick={() => onPageChange(page + 1)}
+          aria-label="Next page"
+        >
+          <CaretRightIcon size={16} weight="bold" />
+        </button>
+      </nav>`
+    : "";
+
+  const signature = propList.length
+    ? `type DataTableFooterProps = {
+  ${propList.map((p) => `${p}: ${FOOTER_PROP_TYPES[p]};`).join("\n  ")}
+};
+
+function DataTableFooter({ ${propList.join(", ")} }: DataTableFooterProps)`
+    : "function DataTableFooter()";
+
+  const component = `${when(
+    paginated,
+    `
+// Shared by every pagination button; the current page gets aria-current="page".
+const PAGE_BUTTON_CLASS = ${str(c.pageButton)};
+`,
+  )}
+${signature} {
+  ${when(needsFrom, "const from = total === 0 ? 0 : (page - 1) * pageSize + 1;")}
+  ${when(needsTo, "const to = Math.min(page * pageSize, total);")}
+
+  return (
+    <div className=${str(c.footer)}>
+      ${total}
+      ${nav}
+    </div>
+  );
+}
+`;
+
+  return { usage, component };
+}
+
+/** Literal numbers render as text; variables as `{expression}`. */
+const asJsxValue = (expression: string) =>
+  /^\d+$/.test(expression) ? expression : `{${expression}}`;
+
+function totalSegments(format: TotalFormat) {
+  return splitTotalTemplate(TOTAL_FORMATS[format].template);
+}
+
+/** Copy of `getPageItems` in components/data-table/pagination.ts. */
+const PAGE_ITEMS_SOURCE = `
+/** Page buttons to show, e.g. page 6 of 20 → [1, …, 5, 6, 7, …, 20]. */
+function getPageItems(page: number, pageCount: number): (number | "start-ellipsis" | "end-ellipsis")[] {
+  if (pageCount <= 7) return Array.from({ length: pageCount }, (_, i) => i + 1);
+  if (page <= 4) return [1, 2, 3, 4, 5, "end-ellipsis", pageCount];
+  if (page >= pageCount - 3) {
+    return [1, "start-ellipsis", ...Array.from({ length: 5 }, (_, i) => pageCount - 4 + i)];
+  }
+  return [1, "start-ellipsis", page - 1, page, page + 1, "end-ellipsis", pageCount];
+}
+`;
+
+/** Copy of components/data-table/pinning.ts, with this table's pinned classes baked in. */
+function renderPinningSource(c: TableClasses) {
+  return `
+/* -------------------------------------------------------------------------- */
+/* Column pinning: sticky columns with a fixed width (meta.pin + meta.width)  */
+/* -------------------------------------------------------------------------- */
+
+type ColumnPin = "start" | "end";
+
+type PinnableColumn = {
+  id: string;
+  columnDef: { meta?: { pin?: ColumnPin; width?: number } };
+};
+
+type PinInfo = { style: CSSProperties; edge: ColumnPin | null };
+
+const DEFAULT_PIN_WIDTH = 160;
+
+const pinRank = (column: PinnableColumn) => {
+  const pin = column.columnDef.meta?.pin;
+  return pin === "start" ? 0 : pin === "end" ? 2 : 1;
+};
+
+/** Start-pinned first, end-pinned last; order within each group is kept. */
+function sortByPin<T>(items: T[], getColumn: (item: T) => PinnableColumn): T[] {
+  return [...items].sort((a, b) => pinRank(getColumn(a)) - pinRank(getColumn(b)));
+}
+
+/** Sticky offset + fixed width for each pinned column, keyed by column id. */
+function getPinLayout(columns: PinnableColumn[]): Map<string, PinInfo> {
+  const layout = new Map<string, PinInfo>();
+
+  const place = (pin: ColumnPin, ordered: PinnableColumn[]) => {
+    const pinned = ordered.filter((column) => column.columnDef.meta?.pin === pin);
+    let offset = 0;
+
+    pinned.forEach((column, index) => {
+      const width = column.columnDef.meta?.width ?? DEFAULT_PIN_WIDTH;
+      layout.set(column.id, {
+        style: {
+          [pin === "start" ? "insetInlineStart" : "insetInlineEnd"]: offset,
+          width,
+          minWidth: width,
+          maxWidth: width,
+        },
+        // The pinned column next to the scrolling area gets a divider.
+        edge: index === pinned.length - 1 ? pin : null,
+      });
+      offset += width;
+    });
+  };
+
+  place("start", columns);
+  place("end", [...columns].reverse());
+  return layout;
+}
+
+function getPinClassName(pin: PinInfo | undefined, part: "head" | "cell") {
+  if (!pin) return undefined;
+  return cn(
+    part === "head" ? ${str(c.pinnedHead)} : ${str(c.pinnedCell)},
+    ${when(!!c.pinnedStartEdge, `pin.edge === "start" && ${str(c.pinnedStartEdge)},`)}
+    ${when(!!c.pinnedEndEdge, `pin.edge === "end" && ${str(c.pinnedEndEdge)},`)}
   );
 }
 `;

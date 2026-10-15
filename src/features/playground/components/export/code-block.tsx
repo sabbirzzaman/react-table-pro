@@ -14,7 +14,7 @@ function getHighlighter() {
     import("shiki/engine/javascript"),
   ]).then(([{ createHighlighterCore }, { createJavaScriptRegexEngine }]) =>
     createHighlighterCore({
-      themes: [import("shiki/themes/github-light.mjs")],
+      themes: [import("shiki/themes/github-light.mjs"), import("shiki/themes/github-dark.mjs")],
       langs: [import("shiki/langs/tsx.mjs"), import("shiki/langs/jsx.mjs")],
       engine: createJavaScriptRegexEngine(),
     }),
@@ -29,7 +29,11 @@ export function CodeBlock({ code, language }: { code: string; language: ExportLa
     let cancelled = false;
     getHighlighter().then((highlighter) => {
       if (cancelled) return;
-      const html = highlighter.codeToHtml(code, { lang: language, theme: "github-light" });
+      // Both themes in one pass: light colors inline, dark ones as --shiki-dark vars.
+      const html = highlighter.codeToHtml(code, {
+        lang: language,
+        themes: { light: "github-light", dark: "github-dark" },
+      });
       setHighlighted({ code, html });
     });
     return () => {
@@ -44,7 +48,7 @@ export function CodeBlock({ code, language }: { code: string; language: ExportLa
 
   return (
     <div
-      className="[&_pre]:min-w-max [&_pre]:bg-transparent! [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-[13px] [&_pre]:leading-relaxed"
+      className="[&_pre]:min-w-max [&_pre]:bg-transparent! [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-[13px] [&_pre]:leading-relaxed dark:[&_span]:text-(--shiki-dark)!"
       // Shiki escapes the code, so this HTML is safe to inject.
       dangerouslySetInnerHTML={{ __html: highlighted.html }}
     />

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 export function DataTableLoading({ children = "Loading..." }: { children?: ReactNode }) {
   return (
-    <div className="flex h-56 w-full items-center justify-center gap-2 text-sm text-muted-foreground">
+    <div className="flex h-56 w-full items-center justify-center gap-2 text-sm text-(--dt-text-muted)">
       <CircleNotchIcon size={20} weight="bold" className="animate-spin text-(--dt-primary)" />
       {children}
     </div>
@@ -24,7 +24,7 @@ export function DataTableEmpty({
       </div>
       <div className="space-y-1">
         <p className="text-sm font-semibold">{title}</p>
-        <p className="max-w-xs text-sm text-muted-foreground">{description}</p>
+        <p className="max-w-xs text-sm text-(--dt-text-muted)">{description}</p>
       </div>
     </div>
   );

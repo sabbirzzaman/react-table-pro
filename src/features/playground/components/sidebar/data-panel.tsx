@@ -265,7 +265,7 @@ function StatusMessage({ tone, children }: { tone: "error" | "success"; children
         "flex gap-2 rounded-md px-3 py-2 text-xs",
         tone === "error"
           ? "bg-destructive/10 text-destructive"
-          : "bg-emerald-500/10 text-emerald-700",
+          : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
       )}
     >
       <Icon size={16} className="shrink-0" />

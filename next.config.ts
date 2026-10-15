@@ -1,9 +1,11 @@
+import createMDX from "@next/mdx";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // Lets `app/docs/page.mdx` be a route.
+  pageExtensions: ["ts", "tsx", "md", "mdx"],
   turbopack: {
     rules: {
       "*.css": {
@@ -14,4 +16,18 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Turbopack needs plugins by name (strings), with serializable options.
+const withMDX = createMDX({
+  options: {
+    remarkPlugins: ["remark-gfm"],
+    rehypePlugins: [
+      "rehype-slug",
+      [
+        "@shikijs/rehype",
+        { themes: { light: "github-light", dark: "github-dark" }, defaultColor: "light" },
+      ],
+    ],
+  },
+});
+
+export default withMDX(nextConfig);

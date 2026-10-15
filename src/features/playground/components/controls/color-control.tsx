@@ -18,6 +18,10 @@ type ColorControlProps = {
   presets?: string[];
   /** Adds a reset button that sets the value back to "". */
   clearable?: boolean;
+  /** Placeholder shown while the value is "" (e.g. "Same as border"). */
+  emptyLabel?: string;
+  /** Color the swatch shows while the value is "" — the color actually in effect. */
+  fallback?: string;
 };
 
 export function ColorControl({
@@ -26,11 +30,14 @@ export function ColorControl({
   onChange,
   presets = [],
   clearable = false,
+  emptyLabel = "Default",
+  fallback,
 }: ColorControlProps) {
   const id = useId();
   // While typing, show the draft; otherwise always mirror the store value.
   const [draft, setDraft] = useState<string | null>(null);
   const isEmpty = value === "";
+  const swatchColor = isEmpty ? fallback : value;
 
   return (
     <div className="space-y-2">
@@ -41,15 +48,16 @@ export function ColorControl({
           className={cn(
             "relative size-9 shrink-0 cursor-pointer overflow-hidden rounded-md border shadow-xs",
             // Diagonal strike-through reads as "no color set".
-            isEmpty &&
+            !swatchColor &&
               "bg-[linear-gradient(to_top_right,transparent_calc(50%-1px),var(--color-destructive)_50%,transparent_calc(50%+1px))]",
+            isEmpty && swatchColor && "border-dashed",
           )}
-          style={isEmpty ? undefined : { backgroundColor: value }}
+          style={swatchColor ? { backgroundColor: swatchColor } : undefined}
         >
           <span className="sr-only">Pick {label.toLowerCase()}</span>
           <input
             type="color"
-            value={isEmpty ? "#000000" : value}
+            value={swatchColor || "#000000"}
             onChange={(event) => onChange(event.target.value)}
             className="absolute inset-0 size-full cursor-pointer opacity-0"
           />
@@ -57,7 +65,7 @@ export function ColorControl({
         <Input
           id={id}
           value={draft ?? value}
-          placeholder="Default"
+          placeholder={emptyLabel}
           spellCheck={false}
           className="font-mono uppercase placeholder:normal-case"
           onFocus={() => setDraft(value)}

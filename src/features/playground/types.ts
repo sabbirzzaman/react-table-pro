@@ -28,6 +28,10 @@ export type ColumnConfig = {
   fontWeight: number;
   /** Hex color, or "" to inherit the table's text color. */
   textColor: string;
+  /** Sticks the column to the left ("start") or right ("end") edge while scrolling sideways. */
+  pin: "none" | "start" | "end";
+  /** Fixed width (px) for a pinned column. */
+  width: number;
 };
 
 export type SampleDatasetId = "orders" | "users" | "products";

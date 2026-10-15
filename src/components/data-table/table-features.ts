@@ -1,10 +1,14 @@
 import type { CSSProperties } from "react";
+
+import type { ColumnPin } from "./pinning";
 import {
   type ColumnDef,
   type RowData,
   createColumnHelper,
+  createPaginatedRowModel,
   createSortedRowModel,
   metaHelper,
+  rowPaginationFeature,
   rowSortingFeature,
   sortFn_alphanumeric,
   sortFn_basic,
@@ -21,6 +25,10 @@ export type DataTableColumnMeta = {
   cellClassName?: string;
   /** Inline styles for body cells — handy for runtime values Tailwind can't know ahead of time. */
   cellStyle?: CSSProperties;
+  /** Keep the column visible while the table scrolls sideways. */
+  pin?: ColumnPin;
+  /** Fixed width (px) for a pinned column. Defaults to 160. */
+  width?: number;
 };
 
 /**
@@ -36,6 +44,8 @@ export const dataTableFeatures = tableFeatures({
     datetime: sortFn_datetime,
     text: sortFn_text,
   },
+  rowPaginationFeature,
+  paginatedRowModel: createPaginatedRowModel(),
   columnMeta: metaHelper<DataTableColumnMeta>(),
 });
 
