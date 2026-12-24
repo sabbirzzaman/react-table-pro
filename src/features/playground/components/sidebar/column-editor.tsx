@@ -3,6 +3,7 @@
 import { TextAlignCenterIcon, TextAlignLeftIcon, TextAlignRightIcon } from "@phosphor-icons/react";
 import { useId } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -16,10 +17,12 @@ import {
   PIN_OPTIONS,
   PIN_WIDTH_RANGE,
 } from "../../config";
+import { getColumnTitle } from "../../lib/columns";
 import { humanize, previewValue } from "../../lib/format-value";
 import { getSampleValue } from "../../lib/object-paths";
 import { useColumnsStore } from "../../store/use-columns-store";
 import { useDataStore } from "../../store/use-data-store";
+import { openSettings } from "../../store/use-panel-store";
 import type { ColumnAlign, ColumnConfig, FontId } from "../../types";
 import { ColorControl } from "../controls/color-control";
 import { SelectControl } from "../controls/select-control";
@@ -41,6 +44,11 @@ const SECTIONS = [
   { value: "pinning", label: "Pinning" },
 ];
 
+const STYLE_LINKS = [
+  { section: "style/header", label: "Style all headers" },
+  { section: "style/rows", label: "Style all rows" },
+] as const;
+
 export function ColumnEditor({ column }: { column: ColumnConfig }) {
   const rows = useDataStore((state) => state.rows);
   const keys = useDataStore((state) => state.keys);
@@ -56,7 +64,7 @@ export function ColumnEditor({ column }: { column: ColumnConfig }) {
 
   return (
     <Tabs defaultValue="content" className="gap-0 border-t-2 p-2">
-      <TabsList aria-label={`${column.header || "Untitled"} settings`} className="w-full">
+      <TabsList aria-label={`${getColumnTitle(column)} settings`} className="w-full">
         {SECTIONS.map(({ value, label }) => (
           <TabsTrigger key={value} value={value} className="h-8 text-xs">
             {label}
@@ -178,6 +186,22 @@ export function ColumnEditor({ column }: { column: ColumnConfig }) {
             : "The divider and shadow are under Pinned columns, below the list."}
         </p>
       </TabsContent>
+
+      {/* These look the same in every column, so their settings are in another step. */}
+      <div className="mt-3 flex flex-wrap gap-x-4 border-t-2 pt-1">
+        {STYLE_LINKS.map(({ section, label }) => (
+          <Button
+            key={section}
+            variant="link"
+            size="sm"
+            className="border-x-0 px-0 text-xs underline"
+            // Enter and Space arrive as clicks without a click count.
+            onClick={(event) => openSettings(section, { focus: event.detail === 0 })}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
     </Tabs>
   );
 }

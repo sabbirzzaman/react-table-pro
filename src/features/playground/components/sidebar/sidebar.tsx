@@ -1,13 +1,14 @@
 "use client";
 
 import { XIcon } from "@phosphor-icons/react";
-import { type CSSProperties, useRef, useState } from "react";
+import { type CSSProperties, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 
+import { type Step, closeControls, openStep, usePanelStore } from "../../store/use-panel-store";
 import { ColumnsPanel } from "./columns-panel";
 import { DataPanel } from "./data-panel";
 import { FooterPanel } from "./footer-panel";
@@ -35,24 +36,20 @@ const stepColors = (step: string) =>
  * Renders no box of its own (`contents`), so its parts sit in the page's layout directly.
  */
 export function Sidebar() {
-  const [step, setStep] = useState<string>("data");
-  // Only matters on smaller screens; desktop always shows the controls.
-  const [isOpen, setIsOpen] = useState(false);
+  const step = usePanelStore((state) => state.step);
+  const isOpen = usePanelStore((state) => state.isOpen);
   const isDesktop = useMediaQuery("(width >= 64rem)", true);
   const railRef = useRef<HTMLDivElement>(null);
 
   const close = () => {
     railRef.current?.querySelector<HTMLElement>("[data-state=active]")?.focus();
-    setIsOpen(false);
+    closeControls();
   };
 
   return (
     <Tabs
       value={step}
-      onValueChange={(next) => {
-        setStep(next);
-        setIsOpen(true);
-      }}
+      onValueChange={(next) => openStep(next as Step)}
       orientation={isDesktop ? "vertical" : "horizontal"}
       className="contents"
     >
@@ -66,7 +63,7 @@ export function Sidebar() {
             key={value}
             value={value}
             // Opens the controls again after they were closed on this same step.
-            onClick={() => setIsOpen(true)}
+            onClick={() => openStep(value)}
             style={stepColors(value)}
             className={cn(
               "relative m-0! h-14 gap-1.5 border-0 px-0 not-last:border-r-2 focus-visible:-outline-offset-6 lg:h-20 lg:flex-none lg:flex-col lg:justify-center lg:gap-0.5 lg:border-b-2 lg:not-last:border-r-0 touch:h-14",

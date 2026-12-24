@@ -6,12 +6,27 @@ export const isPlainObject = (value: unknown): value is Row =>
 export const isRowArray = (value: unknown): value is Row[] =>
   Array.isArray(value) && value.length > 0 && value.every(isPlainObject);
 
-/** Reads a dot-separated path, e.g. `getByPath(row, "address.city")`. */
+/**
+ * The keys a path goes through, or `null` if it leads nowhere. Keys can contain dots
+ * themselves, so this looks at which ones exist: "user.name" is ["user", "name"] in
+ * `{ user: { name } }`, but ["user.name"] in `{ "user.name": … }`.
+ */
+export function resolvePath(source: unknown, path: string): string[] | null {
+  if (!isPlainObject(source)) return null;
+
+  for (let dot = path.indexOf("."); dot !== -1; dot = path.indexOf(".", dot + 1)) {
+    const key = path.slice(0, dot);
+    const rest = Object.hasOwn(source, key) && resolvePath(source[key], path.slice(dot + 1));
+    if (rest) return [key, ...rest];
+  }
+  return Object.hasOwn(source, path) ? [path] : null;
+}
+
+/** Reads a dot-separated path, e.g. `getByPath(row, "address.city")`. "" is the source itself. */
 export function getByPath(source: unknown, path: string): unknown {
   if (!path) return source;
-  return path.split(".").reduce<unknown>((value, key) => {
-    return isPlainObject(value) ? value[key] : undefined;
-  }, source);
+  const keys = resolvePath(source, path);
+  return keys?.reduce<unknown>((value, key) => (value as Row)[key], source);
 }
 
 /**

@@ -49,6 +49,8 @@ function getInitialSettings(accessorKey: string, rows: Row[]): Omit<ColumnConfig
 
 const getAutoKeys = (rows: Row[]) => getLeafPaths(rows).slice(0, AUTO_COLUMN_LIMIT);
 
+export const getColumnTitle = (column?: ColumnConfig) => column?.header || "Untitled";
+
 export const createColumn = (accessorKey: string, rows: Row[]): ColumnConfig => ({
   ...getInitialSettings(accessorKey, rows),
   id: nextColumnId(),

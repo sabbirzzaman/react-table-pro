@@ -69,7 +69,13 @@ export const useDataStore = create<DataStore>()(
             set({ apiStatus: { state: "error", error: result.error } });
             return;
           }
-          setRows(result.rows, { type: "api", url, dataPath: result.path });
+          const hasDottedKey = result.keys.some((key) => key.includes("."));
+          setRows(result.rows, {
+            type: "api",
+            url,
+            dataPath: result.path,
+            ...(hasDottedKey && { dataKeys: result.keys }),
+          });
         },
 
         importJson: (text) => {

@@ -11,7 +11,6 @@ import {
   TrashIcon,
 } from "@phosphor-icons/react";
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { create } from "zustand";
 
 import { Button } from "@/components/ui/button";
 import { useDragReorder } from "@/hooks/use-drag-reorder";
@@ -22,10 +21,12 @@ import {
   PIN_SHADOW_SIZE_RANGE,
   SHADOW_COLOR_PRESETS,
 } from "../../config";
+import { getColumnTitle } from "../../lib/columns";
 import { humanize } from "../../lib/format-value";
 import { useAppearanceStore } from "../../store/use-appearance-store";
 import { useColumnsStore } from "../../store/use-columns-store";
 import { useDataStore } from "../../store/use-data-store";
+import { openColumn, finishOpening, usePanelStore } from "../../store/use-panel-store";
 import type { ColumnConfig } from "../../types";
 import {
   AppearanceColorField,
@@ -36,11 +37,6 @@ import { ControlSection } from "../controls/control-section";
 import { ColumnEditor } from "./column-editor";
 import { PanelHeader } from "./panel-header";
 
-/** Kept outside the panel, which unmounts whenever another step is open. */
-const useOpenColumn = create<{ id: string | null }>(() => ({ id: null }));
-
-const openColumn = (id: string | null) => useOpenColumn.setState({ id });
-
 export function ColumnsPanel() {
   const columns = useColumnsStore((state) => state.columns);
   const addColumn = useColumnsStore((state) => state.addColumn);
@@ -48,7 +44,7 @@ export function ColumnsPanel() {
   const generateFromRows = useColumnsStore((state) => state.generateFromRows);
   const rows = useDataStore((state) => state.rows);
   const keys = useDataStore((state) => state.keys);
-  const openColumnId = useOpenColumn((state) => state.id);
+  const openColumnId = usePanelStore((state) => state.columnId);
 
   // Read out by screen readers after a move.
   const [announcement, setAnnouncement] = useState("");
@@ -56,7 +52,7 @@ export function ColumnsPanel() {
   const handleMove = (id: string, to: number) => {
     const column = columns.find((candidate) => candidate.id === id);
     moveColumn(id, to);
-    setAnnouncement(`${getTitle(column)} is now column ${to + 1} of ${columns.length}`);
+    setAnnouncement(`${getColumnTitle(column)} is now column ${to + 1} of ${columns.length}`);
   };
 
   const { listRef, draggedIndex, getShift, startDrag } =
@@ -130,8 +126,6 @@ export function ColumnsPanel() {
   );
 }
 
-const getTitle = (column?: ColumnConfig) => column?.header || "Untitled";
-
 /** Table-wide look of pinned columns — shown here, next to where columns get pinned. */
 function PinnedColumnsStyle({ hasPinned }: { hasPinned: boolean }) {
   const pinShadow = useAppearanceStore((state) => state.appearance.pinShadow);
@@ -202,12 +196,20 @@ function ColumnItem({
 }: ColumnItemProps) {
   const removeColumn = useColumnsStore((state) => state.removeColumn);
   const ref = useRef<HTMLLIElement>(null);
-  const title = getTitle(column);
+  const title = getColumnTitle(column);
+
+  const shouldScroll = usePanelStore((state) => state.scrollTo?.columnId === column.id);
 
   // Opening a column near the bottom would leave its settings out of view.
   useEffect(() => {
     if (isOpen) ref.current?.scrollIntoView({ block: "nearest" });
   }, [isOpen]);
+
+  // Opened from outside the list, maybe again after scrolling away from it.
+  useEffect(() => {
+    if (!shouldScroll) return;
+    finishOpening(ref.current);
+  }, [shouldScroll]);
 
   return (
     <li

@@ -10,6 +10,8 @@ The builder has four steps, and a live preview next to them:
 3. **Style**: six table themes and a primary color, then settings for the whole table, the header and the rows
 4. **Footer**: pagination (rows per page, button style and shape), row count (wording and style), background
 
+Clicking a part of the table in the preview opens its settings. Switch **Click to** to **Try** to sort and change pages instead.
+
 Also:
 
 - **Export**: TypeScript or JavaScript, in three steps: install command, `data-table`, and an `example-table` wired to your data
@@ -81,12 +83,14 @@ src/
 │   │   │   ├── sidebar/              #    Steps: data, columns (+ column-editor), style, footer
 │   │   │   ├── export/               #    Export dialog, copy button + highlighted code block
 │   │   │   ├── preview-panel.tsx     #    Toolbar + live <DataTable />
+│   │   │   ├── preview-highlight.tsx #    Outline + name of the part under the pointer
 │   │   │   ├── preview-sheet.tsx     #    Punched-hole paper behind the table
 │   │   │   ├── undo-message.tsx      #    "Deleted Email · Undo" message
 │   │   │   └── playground.tsx        #    Page layout
 │   │   ├── data/samples/             #    Built-in datasets
-│   │   ├── lib/                      #    Helpers: loading rows, object paths, value formatting, column building
-│   │   ├── store/                    #    Zustand: appearance, data, columns (+ persist.ts, undo.ts)
+│   │   ├── lib/                      #    Helpers: loading rows, object paths, value formatting, column building,
+│   │   │                             #    preview-target (which part of the table was clicked)
+│   │   ├── store/                    #    Zustand: appearance, data, columns, open panel (+ persist.ts, undo.ts)
 │   │   ├── config.ts                 #    Table themes, swatches, ranges, fonts, API examples
 │   │   └── types.ts                  #    ColumnConfig, DataSource, Row, LoadError
 │   └── code-export/                  # Code generation (no React)

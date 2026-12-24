@@ -240,7 +240,6 @@ Files: `docs/layout.tsx`, `docs-nav.tsx`, `nav.ts`, `page.mdx`, `mdx-components.
 
 Not part of this redesign:
 
-- Click a part of the table in the preview to jump to its settings.
 - Full undo and redo history.
 - Save several table designs.
 - Search and filter in the exported table.
@@ -255,3 +254,63 @@ I'll use the suggested answer unless you say otherwise.
 | 2   | One color per step, or a single accent color?     | One per step. It's bolder and helps people find their place                 |
 | 3   | Reorder the tabs to Data, Columns, Style, Footer? | Yes. It matches the order people work in                                    |
 | 4   | Keep the dark theme?                              | Yes, as dark blue paper                                                     |
+
+## 8. Click to edit
+
+**Goal:** click a part of the table in the preview, and its settings open. New users no longer have to guess which step holds a setting.
+
+### What a click opens
+
+| Click on                     | Opens                                    |
+| ---------------------------- | ---------------------------------------- |
+| A column title or a cell     | Step 2, with that column's settings open |
+| The empty part of the footer | Step 4, Whole footer                     |
+| The page buttons             | Step 4, Pagination                       |
+| The row count text           | Step 4, Row count                        |
+| The paper around the table   | Nothing                                  |
+
+Header, Rows and Whole table settings (step 3) style every column at once, so no single click clearly means them. The open column gets two links for that: **Style all headers** and **Style all rows**.
+
+### Edit or Try
+
+A click on a column title already sorts, and page buttons already change the page. One click can't do both, so the preview toolbar gets a small switch:
+
+- **Edit** (the default): clicks open settings. The part under the pointer gets an ink outline and a small label, such as "Total column".
+- **Try**: the table behaves as it will in the user's project, with sorting and pages.
+
+The choice isn't saved. The line under the table says what a click does in the current mode.
+
+### Rules
+
+- The table's own files and the exported code don't change. The preview works out what was clicked from outside the table.
+- Nothing is lost for keyboard users: every setting stays reachable through the steps. In Edit, Enter on a column title or page button opens its settings.
+- On phones the controls open over the lower half, as they do now, and the clicked part scrolls into view above them.
+
+### Steps
+
+#### [x] Step A. Open any setting from anywhere
+
+- Move the open step and the open column into one small store, next to the open sections.
+- Add one function that opens a step, a section and, if needed, a column, then scrolls to it.
+
+**Done when:** the steps work exactly as before, and each place in the table above can be opened with that function.
+
+Files: `store/use-panel-store.ts` (new), `sidebar.tsx`, `control-section.tsx`, `columns-panel.tsx`
+
+#### [x] Step B. Clicks in the preview
+
+- Add the Edit and Try switch, and open the right settings on a click.
+- Pinned columns are drawn in a different order than the list, so match them by their drawn order.
+
+**Done when:** every row of the table above works, also with pinned columns, and Try sorts and changes pages as today.
+
+Files: `preview-panel.tsx`, `lib/preview-target.ts` (new)
+
+#### [x] Step C. Show what is clickable
+
+- Outline and label the part under the pointer, drawn over the table instead of inside it.
+- Add the two links to the open column, and update the line under the table and the docs.
+
+**Done when:** the outline stays in place while scrolling sideways, it works in both themes and at 390px, and all exported files are identical to before.
+
+Files: `preview-highlight.tsx` (new), `column-editor.tsx`, `docs/page.mdx`

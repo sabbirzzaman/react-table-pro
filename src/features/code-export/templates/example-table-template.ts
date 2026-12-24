@@ -5,7 +5,7 @@ import {
   getFontOption,
 } from "@/features/playground/config";
 import { ALIGN_CLASSES } from "@/features/playground/lib/columns";
-import { getByPath, isPlainObject } from "@/features/playground/lib/object-paths";
+import { getByPath, isPlainObject, resolvePath } from "@/features/playground/lib/object-paths";
 import type { ColumnConfig, DataSource, Row } from "@/features/playground/types";
 
 import { inferRowType } from "../infer-row-type";
@@ -15,6 +15,16 @@ import type { ExportInput } from "../types";
 const INLINE_ROW_LIMIT = 50;
 
 const str = (value: string) => JSON.stringify(value);
+
+/** `json` + ["data", "my items"] → `json.data["my items"]`. */
+function renderAccess(root: string, keys: string[], { optional = false } = {}): string {
+  return keys.reduce((code, key, index) => {
+    const chain = optional && index > 0 ? "?." : "";
+    return /^[A-Za-z_$][\w$]*$/.test(key)
+      ? `${code}${chain || "."}${key}`
+      : `${code}${chain}[${str(key)}]`;
+  }, root);
+}
 
 /** Tailwind classes for a column's body cells (font, size, weight, color). */
 export function getCellClassName(column: ColumnConfig): string {
@@ -52,6 +62,11 @@ const needsFormatting = (column: ColumnConfig, rows: Row[]) =>
 function renderColumn(column: ColumnConfig, rows: Row[], id: string | null): string {
   const props: string[] = [];
 
+  // TanStack reads every dot as nesting, so keys that contain one need a function and an id.
+  const keys = rows.map((row) => resolvePath(row, column.accessorKey)).find(Boolean);
+  const hasDottedKey = keys?.some((key) => key.includes("."));
+  if (hasDottedKey) id ??= column.accessorKey;
+
   if (id) props.push(`id: ${str(id)}`);
   props.push(`header: ${str(column.header)}`);
   if (!column.sortable) props.push("enableSorting: false");
@@ -65,7 +80,12 @@ function renderColumn(column: ColumnConfig, rows: Row[], id: string | null): str
   ].filter(Boolean);
   if (meta.length) props.push(`meta: { ${meta.join(", ")} }`);
 
-  return `  col.accessor(${str(column.accessorKey)}, { ${props.join(", ")} }),`;
+  const accessor =
+    keys && hasDottedKey
+      ? `(row) => ${renderAccess("row", keys, { optional: true })}`
+      : str(column.accessorKey);
+
+  return `  col.accessor(${accessor}, { ${props.join(", ")} }),`;
 }
 
 function renderColumns(columns: ColumnConfig[], rows: Row[]): string {
@@ -79,17 +99,6 @@ function renderColumns(columns: ColumnConfig[], rows: Row[]): string {
       return renderColumn(column, rows, count > 1 ? `${column.accessorKey}_${count}` : null);
     })
     .join("\n");
-}
-
-/** `data.items` → `json.data.items`, safe for keys that aren't identifiers. */
-function renderPathAccess(path: string): string {
-  return path
-    .split(".")
-    .filter(Boolean)
-    .reduce(
-      (code, key) => (/^[A-Za-z_$][\w$]*$/.test(key) ? `${code}.${key}` : `${code}[${str(key)}]`),
-      "json",
-    );
 }
 
 function renderData(source: DataSource, rows: Row[]): string {
@@ -110,6 +119,8 @@ function renderComponent(source: DataSource, rowIdProp: string): string {
 }`;
   }
 
+  const dataKeys = source.dataKeys ?? source.dataPath.split(".").filter(Boolean);
+
   return `export function ExampleTable() {
   const [data, setData] = useState<Row[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -117,7 +128,7 @@ function renderComponent(source: DataSource, rowIdProp: string): string {
   useEffect(() => {
     fetch(API_URL)
       .then((response) => response.json())
-      .then((json) => setData(${renderPathAccess(source.dataPath)}))
+      .then((json) => setData(${renderAccess("json", dataKeys)}))
       .catch((error) => console.error("Failed to load table data", error))
       .finally(() => setIsLoading(false));
   }, []);

@@ -38,7 +38,13 @@ export type SampleDatasetId = "orders" | "users" | "products";
 
 export type DataSource =
   | { type: "sample"; datasetId: SampleDatasetId }
-  | { type: "api"; url: string; dataPath: string }
+  | {
+      type: "api";
+      url: string;
+      dataPath: string;
+      /** The keys in `dataPath`, set when one of them contains a dot itself. */
+      dataKeys?: string[];
+    }
   | { type: "json"; dataPath: string };
 
 /** Why loading data failed, and what to do about it. */

@@ -78,9 +78,44 @@ for (const [index, datasetId] of SAMPLE_DATASET_IDS.entries()) {
   }
 }
 
+await writeDottedKeys();
 await writeDocsExample();
 
 console.log(`Generated export fixtures in ${OUT_DIR}`);
+
+/** Keys that contain dots themselves, next to real nesting, from pasted JSON and from an API. */
+async function writeDottedKeys() {
+  const rows = [
+    { id: 1, "user.name": "Ada", user: { role: "Admin" }, meta: { "last.seen": "Monday" } },
+    { id: 2, "user.name": "Alan", user: { role: "Editor" }, meta: null, "is.active": true },
+  ];
+  const columns = createColumnsFromRows(rows);
+  columns.push({ ...columns[1], id: "again" }); // the same key twice
+
+  const sources: Record<string, DataSource> = {
+    json: { type: "json", dataPath: "" },
+    api: {
+      type: "api",
+      url: "https://example.com/api",
+      dataPath: "result.data.items",
+      dataKeys: ["result", "data.items"],
+    },
+  };
+
+  for (const [name, source] of Object.entries(sources)) {
+    for (const language of ["tsx", "jsx"] as const) {
+      const dir = `${OUT_DIR}/dotted-keys-${name}-${language}`;
+      mkdirSync(dir, { recursive: true });
+      const input = { appearance: defaultAppearance, columns, rows, source };
+      for (const file of await generateFiles(input, language)) {
+        writeFileSync(
+          `${dir}/${file.name}`,
+          file.code.replace('"@/components/data-table"', '"./data-table"'),
+        );
+      }
+    }
+  }
+}
 
 /**
  * The docs' migration example, extracted from page.mdx and checked against an export
