@@ -1,4 +1,5 @@
 import {
+  Archivo,
   DM_Sans,
   Geist,
   Geist_Mono,
@@ -9,8 +10,11 @@ import {
   Roboto,
 } from "next/font/google";
 
-// App fonts.
+// Builder font. The width axis gives the wide display cut (see `type-display` in globals.css).
+const archivo = Archivo({ variable: "--font-archivo", subsets: ["latin"], axes: ["wdth"] });
+// Default font of the previewed table (see `.table-scope` in globals.css).
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+// Code: hex values, data keys, exported files.
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 // Column font options in the builder (see FONT_OPTIONS). Not preloaded —
@@ -32,6 +36,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const fontVariables = [
+  archivo,
   geistSans,
   geistMono,
   inter,

@@ -40,3 +40,11 @@ export type DataSource =
   | { type: "sample"; datasetId: SampleDatasetId }
   | { type: "api"; url: string; dataPath: string }
   | { type: "json"; dataPath: string };
+
+/** Why loading data failed, and what to do about it. */
+export type LoadError = {
+  message: string;
+  fix: string;
+  /** Where the rows are, when the given data path was wrong. "" = the response itself. */
+  suggestedPath?: string;
+};

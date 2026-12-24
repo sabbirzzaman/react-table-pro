@@ -2,12 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { cn } from "@/lib/utils";
-
-type NavItem = { id: string; label: string };
+type NavGroup = { title: string; items: { id: string; label: string }[] };
 
 /** A heading counts as "current" once it scrolls above this line (sticky header + breathing room). */
-const ACTIVE_OFFSET = 120;
+const ACTIVE_OFFSET = 128;
 
 /**
  * Id of the section being read: the last heading above the offset line. At the very
@@ -50,8 +48,8 @@ function useActiveSection(ids: string[]) {
   return activeId;
 }
 
-export function DocsNav({ items }: { items: NavItem[] }) {
-  const [ids] = useState(() => items.map((item) => item.id));
+export function DocsNav({ groups }: { groups: NavGroup[] }) {
+  const [ids] = useState(() => groups.flatMap((group) => group.items.map((item) => item.id)));
   const activeId = useActiveSection(ids);
   const activeLinkRef = useRef<HTMLAnchorElement>(null);
 
@@ -72,25 +70,30 @@ export function DocsNav({ items }: { items: NavItem[] }) {
   }, [activeId]);
 
   return (
-    <nav aria-label="On this page" className="flex flex-col gap-0.5 border-l text-sm">
-      {items.map((item) => {
-        const isActive = item.id === activeId;
+    <nav aria-label="On this page" className="space-y-5">
+      {groups.map((group) => (
+        <div key={group.title}>
+          <p className="px-3 pb-1.5 text-xs text-muted-foreground">{group.title}</p>
+          <ul>
+            {group.items.map((item) => {
+              const isActive = item.id === activeId;
 
-        return (
-          <a
-            key={item.id}
-            ref={isActive ? activeLinkRef : undefined}
-            href={`#${item.id}`}
-            aria-current={isActive ? "location" : undefined}
-            className={cn(
-              "-ml-px border-l-2 border-transparent py-1 pr-2 pl-3 text-muted-foreground transition-colors hover:text-foreground",
-              isActive && "border-primary font-medium text-foreground",
-            )}
-          >
-            {item.label}
-          </a>
-        );
-      })}
+              return (
+                <li key={item.id}>
+                  <a
+                    ref={isActive ? activeLinkRef : undefined}
+                    href={`#${item.id}`}
+                    aria-current={isActive ? "location" : undefined}
+                    className="flex min-h-8 items-center px-3 py-1 text-sm focus-ring -outline-offset-2! hover:bg-muted aria-[current]:bg-primary aria-[current]:font-semibold aria-[current]:text-primary-foreground aria-[current]:[--ring:var(--primary-foreground)] touch:min-h-11"
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </nav>
   );
 }

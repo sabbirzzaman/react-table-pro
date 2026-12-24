@@ -1,7 +1,13 @@
 "use client";
 
-import { CheckIcon, CodeIcon, CopyIcon, DownloadSimpleIcon, FileIcon } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import {
+  ArrowClockwiseIcon,
+  CheckIcon,
+  CodeIcon,
+  DownloadSimpleIcon,
+  WarningCircleIcon,
+} from "@phosphor-icons/react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -14,148 +20,313 @@ import {
 } from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { type ExportFile, type ExportLanguage, generateFiles } from "@/features/code-export";
-import { cn } from "@/lib/utils";
 
 import { useAppearanceStore } from "../../store/use-appearance-store";
 import { useColumnsStore } from "../../store/use-columns-store";
 import { useDataStore } from "../../store/use-data-store";
 import { CodeBlock } from "./code-block";
+import { CopyButton } from "./copy-button";
 
-const INSTALL_COMMAND =
-  "pnpm add @tanstack/react-table @phosphor-icons/react && pnpm dlx shadcn@latest add table";
+const PACKAGES = "@tanstack/react-table @phosphor-icons/react";
+
+const INSTALL_COMMANDS = {
+  pnpm: `pnpm add ${PACKAGES} && pnpm dlx shadcn@latest add table`,
+  npm: `npm install ${PACKAGES} && npx shadcn@latest add table`,
+  yarn: `yarn add ${PACKAGES} && yarn dlx shadcn@latest add table`,
+  bun: `bun add ${PACKAGES} && bunx --bun shadcn@latest add table`,
+};
+
+type PackageManager = keyof typeof INSTALL_COMMANDS;
+
+type Generated =
+  { state: "loading" } | { state: "error" } | { state: "ready"; files: ExportFile[] };
 
 export function ExportDialog() {
+  // Kept here so the choices are still there when the dialog opens again.
+  const [language, setLanguage] = useState<ExportLanguage>("tsx");
+  const [packageManager, setPackageManager] = useState<PackageManager>("pnpm");
+
   return (
     <Dialog>
       <DialogTrigger asChild>
         <Button>
-          <CodeIcon data-icon="inline-start" />
-          Export code
+          <CodeIcon data-icon="inline-start" className="max-[22rem]:hidden" />
+          <span>
+            Export<span className="max-sm:sr-only"> code</span>
+          </span>
         </Button>
       </DialogTrigger>
       <DialogContent className="flex h-[min(90dvh,820px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
-        <ExportView />
+        <DialogHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b-2 px-5 py-4 pr-14">
+          <div className="space-y-1">
+            <DialogTitle className="text-xl leading-tight type-display">Export code</DialogTitle>
+            <DialogDescription>Three steps to put this table in your project.</DialogDescription>
+          </div>
+          <Choice
+            label="Language"
+            value={language}
+            onChange={setLanguage}
+            options={{ tsx: "TypeScript", jsx: "JavaScript" }}
+          />
+        </DialogHeader>
+        {/* A new language starts over: new files, no steps done yet. */}
+        <ExportSteps
+          key={language}
+          language={language}
+          packageManager={packageManager}
+          onPackageManagerChange={setPackageManager}
+        />
       </DialogContent>
     </Dialog>
   );
 }
 
+type ExportStepsProps = {
+  language: ExportLanguage;
+  packageManager: PackageManager;
+  onPackageManagerChange: (packageManager: PackageManager) => void;
+};
+
 /** Mounted only while the dialog is open, so code is generated on demand. */
-function ExportView() {
+function ExportSteps({ language, packageManager, onPackageManagerChange }: ExportStepsProps) {
+  const [generated, retry] = useGeneratedFiles(language);
+  const [shownFile, setShownFile] = useState<"table" | "example">("table");
+  const [done, setDone] = useState({ install: "", table: false, example: false });
+
+  const files = generated.state === "ready" ? generated.files : [];
+  const [table, example] = files;
+  const shown = shownFile === "table" ? table : example;
+  const command = INSTALL_COMMANDS[packageManager];
+
+  return (
+    <div className="min-h-0 flex-1 max-md:overflow-y-auto md:grid md:grid-cols-[21rem_minmax(0,1fr)] lg:grid-cols-[24rem_minmax(0,1fr)]">
+      <ol className="divide-y-2 max-md:border-b-2 md:min-h-0 md:overflow-y-auto md:border-r-2">
+        <Step number={1} title="Install the packages" isDone={done.install === command}>
+          <Choice
+            label="Package manager"
+            value={packageManager}
+            onChange={onPackageManagerChange}
+            options={{ pnpm: "pnpm", npm: "npm", yarn: "yarn", bun: "bun" }}
+          />
+          <code className="block border-2 bg-muted px-3 py-2 font-mono text-xs leading-relaxed wrap-break-word">
+            {command}
+          </code>
+          <p className="text-xs text-muted-foreground">
+            Run it in your project folder. Needs Tailwind CSS v4 and shadcn/ui. If you don&apos;t
+            have shadcn/ui yet, run <Code>npx shadcn@latest init</Code> first.
+          </p>
+          <CopyButton
+            text={command}
+            label="Copy command"
+            onCopied={() => setDone((steps) => ({ ...steps, install: command }))}
+          />
+        </Step>
+
+        <Step number={2} title="Add the table" isDone={done.table}>
+          <p>
+            Save it as <Code>components/data-table.{language}</Code>
+          </p>
+          <p className="text-xs text-muted-foreground">
+            The reusable table with your style. If your project has a <Code>src</Code> folder, put{" "}
+            <Code>components</Code> inside it.
+          </p>
+          <FileActions
+            file={table}
+            onDone={() => {
+              setDone((steps) => ({ ...steps, table: true }));
+              setShownFile("table");
+            }}
+          />
+        </Step>
+
+        <Step number={3} title="Add the example" isDone={done.example}>
+          <p>
+            Save it as <Code>components/example-table.{language}</Code>
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Your columns and data. Import <Code>ExampleTable</Code> from this file and put{" "}
+            <Code>{"<ExampleTable />"}</Code> on any page.
+          </p>
+          <FileActions
+            file={example}
+            onDone={() => {
+              setDone((steps) => ({ ...steps, example: true }));
+              setShownFile("example");
+            }}
+          />
+        </Step>
+      </ol>
+
+      <div className="flex min-w-0 flex-col md:min-h-0">
+        {generated.state === "error" ? (
+          <GenerateError onRetry={retry} />
+        ) : (
+          <>
+            <div className="border-b-2 px-5 py-3">
+              <Choice
+                label="File to show"
+                value={shownFile}
+                onChange={setShownFile}
+                options={{
+                  table: `data-table.${language}`,
+                  example: `example-table.${language}`,
+                }}
+              />
+            </div>
+            {/* Focusable, so the keyboard can scroll it. A new key starts at the top. */}
+            <div
+              key={shownFile}
+              role="region"
+              aria-label="Code"
+              tabIndex={0}
+              className="min-h-0 flex-1 overflow-auto focus-ring -outline-offset-2!"
+            >
+              {shown ? (
+                <CodeBlock code={shown.code} language={language} />
+              ) : (
+                <p className="p-5 text-sm text-muted-foreground">Generating the code...</p>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The exported files for the current design, and a function to try again after an error. */
+function useGeneratedFiles(language: ExportLanguage): [Generated, retry: () => void] {
   const appearance = useAppearanceStore((state) => state.appearance);
   const columns = useColumnsStore((state) => state.columns);
   const rows = useDataStore((state) => state.rows);
   const source = useDataStore((state) => state.source);
 
-  const [language, setLanguage] = useState<ExportLanguage>("tsx");
-  const [files, setFiles] = useState<ExportFile[] | null>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [generated, setGenerated] = useState<Generated>({ state: "loading" });
+  const [attempt, setAttempt] = useState(1);
 
   useEffect(() => {
     let cancelled = false;
-    generateFiles({ appearance, columns, rows, source }, language).then((result) => {
-      if (!cancelled) setFiles(result);
-    });
+    generateFiles({ appearance, columns, rows, source }, language).then(
+      (files) => {
+        if (!cancelled) setGenerated({ state: "ready", files });
+      },
+      (error: unknown) => {
+        console.error("Generating the export failed", error);
+        if (!cancelled) setGenerated({ state: "error" });
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [appearance, columns, rows, source, language]);
+  }, [appearance, columns, rows, source, language, attempt]);
 
-  const activeFile = files?.[activeIndex];
+  const retry = () => {
+    setGenerated({ state: "loading" });
+    setAttempt((count) => count + 1);
+  };
 
+  return [generated, retry];
+}
+
+type StepProps = { number: number; title: string; isDone: boolean; children: ReactNode };
+
+function Step({ number, title, isDone, children }: StepProps) {
   return (
-    <>
-      <DialogHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b px-5 py-4 pr-12">
-        <div className="space-y-1">
-          <DialogTitle>Export code</DialogTitle>
-          <DialogDescription>Copy or download the files into your project.</DialogDescription>
-        </div>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          spacing={0}
-          value={language}
-          onValueChange={(next) => next && setLanguage(next as ExportLanguage)}
+    <li className="space-y-3 px-5 py-5">
+      <h3 className="flex items-center gap-3 text-base font-semibold">
+        <span
+          data-done={isDone}
+          className="grid size-7 shrink-0 place-items-center border-2 text-sm type-display data-[done=true]:border-primary data-[done=true]:bg-primary data-[done=true]:text-primary-foreground"
         >
-          <ToggleGroupItem value="tsx">TypeScript</ToggleGroupItem>
-          <ToggleGroupItem value="jsx">JavaScript</ToggleGroupItem>
-        </ToggleGroup>
-      </DialogHeader>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2">
-        <div role="tablist" className="flex gap-1">
-          {(files ?? []).map((file, index) => (
-            <button
-              key={file.name}
-              type="button"
-              role="tab"
-              aria-selected={index === activeIndex}
-              onClick={() => setActiveIndex(index)}
-              className={cn(
-                "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground",
-                index === activeIndex && "bg-background text-foreground shadow-xs",
-              )}
-            >
-              <FileIcon size={14} />
-              {file.name}
-            </button>
-          ))}
-        </div>
-
-        {activeFile && (
-          <div className="flex gap-1.5">
-            <CopyButton text={activeFile.code} />
-            <Button variant="outline" size="sm" onClick={() => downloadFile(activeFile)}>
-              <DownloadSimpleIcon data-icon="inline-start" />
-              Download
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {activeFile && (
-        <p className="border-b px-5 py-2 text-xs text-muted-foreground">{activeFile.description}</p>
-      )}
-
-      <div className="min-h-0 flex-1 overflow-auto">
-        {activeFile ? (
-          <CodeBlock code={activeFile.code} language={language} />
-        ) : (
-          <p className="p-5 text-sm text-muted-foreground">Generating...</p>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-5 py-3">
-        <span className="text-xs font-medium text-muted-foreground">Install</span>
-        <code className="min-w-0 flex-1 truncate rounded-md bg-background px-2 py-1 font-mono text-xs">
-          {INSTALL_COMMAND}
-        </code>
-        <CopyButton text={INSTALL_COMMAND} label="Copy command" />
-      </div>
-    </>
+          {isDone ? <CheckIcon size={16} weight="bold" aria-label="Done" /> : number}
+        </span>
+        {title}
+      </h3>
+      {children}
+    </li>
   );
 }
 
-function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
+type FileActionsProps = {
+  file: ExportFile | undefined;
+  /** The file was copied or downloaded. */
+  onDone: () => void;
+};
 
-  useEffect(() => {
-    if (!copied) return;
-    const timeout = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(timeout);
-  }, [copied]);
+function FileActions({ file, onDone }: FileActionsProps) {
+  const download = () => {
+    if (!file) return;
+    downloadFile(file);
+    onDone();
+  };
 
   return (
-    <Button
+    <div className="flex flex-wrap gap-2.5">
+      <CopyButton text={file?.code} label="Copy file" onCopied={onDone} />
+      <Button variant="outline" disabled={!file} onClick={download}>
+        <DownloadSimpleIcon data-icon="inline-start" />
+        Download
+      </Button>
+    </div>
+  );
+}
+
+function GenerateError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div role="alert" className="m-5 flex gap-3 border-2 border-destructive p-4 text-sm">
+      <WarningCircleIcon
+        size={20}
+        weight="bold"
+        className="shrink-0 text-destructive"
+        aria-hidden
+      />
+      <div className="space-y-3">
+        <p>
+          <strong className="block font-semibold text-destructive">
+            The code couldn&apos;t be generated
+          </strong>
+          Check your internet connection and try again. If that doesn&apos;t help, reload the page.
+          Your design is saved.
+        </p>
+        <Button variant="outline" onClick={onRetry}>
+          <ArrowClockwiseIcon data-icon="inline-start" />
+          Try again
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+type ChoiceProps<T extends string> = {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  options: Record<T, string>;
+};
+
+/** Small segmented control. One option is always selected. */
+function Choice<T extends string>({ label, value, onChange, options }: ChoiceProps<T>) {
+  return (
+    <ToggleGroup
+      type="single"
       variant="outline"
       size="sm"
-      onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true))}
+      spacing={0}
+      aria-label={label}
+      value={value}
+      onValueChange={(next) => next && onChange(next as T)}
     >
-      {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
-      {copied ? "Copied" : label}
-    </Button>
+      {(Object.keys(options) as T[]).map((option) => (
+        <ToggleGroupItem key={option} value={option}>
+          {options[option]}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   );
+}
+
+function Code({ children }: { children: ReactNode }) {
+  return <code className="font-mono font-medium wrap-break-word text-foreground">{children}</code>;
 }
 
 function downloadFile(file: ExportFile) {

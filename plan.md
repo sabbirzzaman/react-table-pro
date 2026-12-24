@@ -119,7 +119,7 @@ One trap to handle first: the preview borrows the app's corner radius and font. 
 
 ## 5. Steps
 
-### [ ] Step 1. Foundation
+### [x] Step 1. Foundation
 
 - Isolate the preview so app corners, fonts and colors can't change the user's table.
 - Stop the table's primary color from recoloring the builder.
@@ -130,7 +130,7 @@ One trap to handle first: the preview borrows the app's corner radius and font. 
 
 Files: `globals.css`, `fonts.ts`, `playground.tsx`, `preview-panel.tsx`
 
-### [ ] Step 2. Basic controls
+### [x] Step 2. Basic controls
 
 - Restyle buttons, inputs, selects, switches, sliders, segmented controls, menus, tooltips and dialogs: square, 2px ink outline, flat fill.
 - Selected means solid color, never pale gray.
@@ -141,7 +141,7 @@ Files: `globals.css`, `fonts.ts`, `playground.tsx`, `preview-panel.tsx`
 
 Files: `components/ui/*`
 
-### [ ] Step 3. App frame and navigation
+### [x] Step 3. App frame and navigation
 
 - New header with the product name in wide type and one strong Export button.
 - Turn the tabs into a numbered step rail: Data, Columns, Style, Footer. All steps stay clickable at any time.
@@ -152,7 +152,7 @@ Files: `components/ui/*`
 
 Files: `playground.tsx`, `sidebar.tsx`, `project-menu.tsx`, `theme-toggle.tsx`
 
-### [ ] Step 4. Preview sheet
+### [x] Step 4. Preview sheet
 
 - Build the showpiece: the table on a paper sheet with punched-hole edges, over the grainy background.
 - Label the toolbar groups "Width" and "Show", and rename the "Data" state to "Rows".
@@ -162,7 +162,7 @@ Files: `playground.tsx`, `sidebar.tsx`, `project-menu.tsx`, `theme-toggle.tsx`
 
 Files: `preview-panel.tsx`
 
-### [ ] Step 5. Style panel
+### [x] Step 5. Style panel
 
 The biggest usability gain.
 
@@ -182,7 +182,7 @@ The biggest usability gain.
 
 Files: `style-panel.tsx`, `color-control.tsx`, `control-section.tsx`, `config.ts`
 
-### [ ] Step 6. Columns panel
+### [x] Step 6. Columns panel
 
 - Compact column rows with drag to reorder. The up and down buttons stay for keyboard users.
 - Split an open column into Content, Text and Pinning, with Content open first.
@@ -190,9 +190,9 @@ Files: `style-panel.tsx`, `color-control.tsx`, `control-section.tsx`, `config.ts
 
 **Done when:** opening a column and changing its title, data key and alignment needs no scrolling at 1440 × 900.
 
-Files: `columns-panel.tsx`, `column-editor.tsx`
+Files: `columns-panel.tsx`, `column-editor.tsx`, `use-drag-reorder.ts`
 
-### [ ] Step 7. Data and Footer panels
+### [x] Step 7. Data and Footer panels
 
 - Data: clearer source choice, a summary of what is loaded, and errors that say how to fix the problem.
 - Say that loading data replaces the columns before the click, not after it.
@@ -202,15 +202,15 @@ Files: `columns-panel.tsx`, `column-editor.tsx`
 
 Files: `data-panel.tsx`, `footer-panel.tsx`
 
-### [ ] Step 8. Undo
+### [x] Step 8. Undo
 
 - After loading data, Regenerate, Reset, deleting a column or Start over, show a short message with an **Undo** button.
 
 **Done when:** each of those five actions can be fully undone, checked one by one.
 
-Files: `store/*`, one new message component
+Files: `store/undo.ts`, the three stores, `undo-message.tsx`
 
-### [ ] Step 9. Export dialog
+### [x] Step 9. Export dialog
 
 - Show it as clear steps: install, copy the table file, copy the example.
 - Make Copy the main action, with a clear "Copied" state.
@@ -218,18 +218,18 @@ Files: `store/*`, one new message component
 
 **Done when:** a first-time user can tell what to copy, and where to put it, without opening the docs.
 
-Files: `export-dialog.tsx`, `code-block.tsx`
+Files: `export-dialog.tsx`, `copy-button.tsx`, `code-block.tsx`, `code-export/`
 
-### [ ] Step 10. Docs page
+### [x] Step 10. Docs page
 
 - Apply the same look, and keep the reading area plain and calm.
 - Update the text for the renamed and regrouped controls. Update the README too.
 
 **Done when:** every control named in the docs matches the app.
 
-Files: `docs/layout.tsx`, `docs-nav.tsx`, `page.mdx`, `README.md`
+Files: `docs/layout.tsx`, `docs-nav.tsx`, `nav.ts`, `page.mdx`, `mdx-components.tsx`, `callout.tsx`, `README.md`
 
-### [ ] Step 11. Final check
+### [x] Step 11. Final check
 
 - Walk the main path on desktop and phone, in light and dark, using only a keyboard once.
 - Check text contrast, reduced motion and long column names.

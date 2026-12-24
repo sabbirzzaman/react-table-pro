@@ -14,9 +14,9 @@ const components: MDXComponents = {
     ),
   // Wide tables scroll instead of breaking the layout on small screens.
   table: (props: ComponentProps<"table">) => (
-    <div className="not-prose my-6 overflow-x-auto rounded-lg border">
+    <div className="not-prose my-6 overflow-x-auto border-2">
       <table
-        className="w-full text-left text-sm [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.85em] [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_th]:bg-muted/50 [&_th]:px-3 [&_th]:py-2 [&_th]:font-semibold [&_tr]:border-b [&_tr:last-child]:border-0"
+        className="w-full min-w-xl text-left text-sm [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4 [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs [&_tbody_tr:first-child_td]:border-t-0 [&_td]:border-t [&_td]:border-border/25 [&_td]:px-3 [&_td]:py-2.5 [&_td]:align-top [&_td:first-child]:font-medium [&_th]:border-b-2 [&_th]:bg-muted [&_th]:px-3 [&_th]:py-2 [&_th]:font-semibold"
         {...props}
       />
     </div>

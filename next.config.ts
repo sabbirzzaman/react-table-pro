@@ -27,7 +27,10 @@ const withMDX = createMDX({
       "rehype-slug",
       [
         "@shikijs/rehype",
-        { themes: { light: "github-light", dark: "github-dark" }, defaultColor: "light" },
+        {
+          themes: { light: "github-light-high-contrast", dark: "github-dark-default" },
+          defaultColor: "light",
+        },
       ],
     ],
   },

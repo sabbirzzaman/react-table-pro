@@ -2,7 +2,7 @@
 
 ## Overview
 
-React Table Pro is a visual builder for a **TanStack Table data table**. You design the table on the left, see it live on the right, and export a ready-to-use `data-table.tsx` (or `.jsx`) for your project. No more copying the table from your last project and restyling it by hand.
+React Table Pro is a visual builder for a **TanStack Table data table**. You load your data, shape the columns and pick a style, and see the table live the whole time. Then you export a ready-to-use `data-table.tsx` (or `.jsx`) for your project. No more copying the table from your last project and restyling it by hand.
 
 The exported component handles what every data table needs:
 
@@ -62,25 +62,25 @@ The file starts with `"use client"`, which Next.js App Router needs and every ot
 
 ## Quick start
 
-1. **Design.** Open the [builder](/) and set colors, layout and footer in the **Style** and **Footer** tabs.
-2. **Load your data.** In the **Data** tab, fetch your API or paste a JSON array. Columns are generated from its keys.
-3. **Shape the columns.** In the **Columns** tab, rename headers, choose which key each column shows, reorder, pin and style them.
-4. **Export.** Click **Export code**, pick **TypeScript** or **JavaScript**, and copy or download both files.
-5. **Add to your project.** Install the [prerequisites](#prerequisites), then save the files:
+The [builder](/) has four numbered steps. The order is a suggestion: you can open any step at any time.
+
+1. **Load your data.** In **Data**, pick a sample, fetch rows from an API or paste JSON. Columns are created from its keys.
+2. **Shape the columns.** In **Columns**, rename, reorder, delete, pin and style them.
+3. **Pick a style.** In **Style**, choose a theme, then adjust colors and sizes if you like.
+4. **Set up the footer.** In **Footer**, turn pagination and the row count on or off.
+5. **Export.** Click **Export code** and follow its three steps. You end up with these files:
 
 ```text
-src/
-└── components/
-    ├── data-table.tsx          ← exported component (import path: @/components/data-table)
-    └── ui/table.tsx            ← from `shadcn add table`
-src/app/(your-page)/
-    └── example-table.tsx       ← exported example — rename and adapt it
+components/                 (inside src/ if your project has one)
+├── data-table.tsx          ← the table (import path: @/components/data-table)
+├── example-table.tsx       ← your columns and data: rename and adapt it
+└── ui/table.tsx            ← added by the install command
 ```
 
-6. **Render it:**
+6. **Show it on a page:**
 
 ```tsx
-import { ExampleTable } from "./example-table";
+import { ExampleTable } from "@/components/example-table";
 
 export default function Page() {
   return <ExampleTable />;
@@ -89,90 +89,117 @@ export default function Page() {
 
 ## Using the builder
 
-The builder has three areas: the **top bar** (docs, theme, project menu, export), the **sidebar** with four tabs, and the **preview**.
+The steps are on the left, their controls next to them, and the preview on the right. On phones and small tablets the steps are along the bottom: tap one to open its controls above it.
 
-### Style tab
+Controls are grouped in sections. Click a section's title to open or close it.
 
-| Control                                  | What it does                                                                                                                                                                                          |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Light table / Dark table                 | Sets all the surface colors at once: background, header, borders, stripes, hover and footer. Text colors go back to _Auto_.                                                                           |
-| Primary color                            | Accent color: active sort icon, active page button, loader, empty-state icon and the hover accent bar. Text on it automatically switches between black and white.                                     |
-| Table background                         | The table's base color.                                                                                                                                                                               |
-| Header background                        | Background of the header row.                                                                                                                                                                         |
-| Border color                             | Outer border, row lines and cell borders.                                                                                                                                                             |
-| Header bottom border                     | Line under the header. Empty means _same as the border color_.                                                                                                                                        |
-| Text color                               | Body text. _Auto_ picks near-black or near-white based on the table background, so text stays readable even when the dashboard theme differs.                                                         |
-| Header text                              | Header labels. _Auto_ uses a muted version of the text color.                                                                                                                                         |
-| Table type                               | **Plain** (row lines), **Striped** (alternating rows, with separate odd/even colors) or **Bordered** (every cell outlined).                                                                           |
-| Sticky header                            | Keeps the header visible while rows scroll. **Max height** sets how tall the table gets before it scrolls.                                                                                            |
-| Hover style                              | **Fill** changes the row background. **Accent bar** adds a colored strip at the start of the row (you set the bar color and width). Both can use a hover background, and clearing it means "no fill". |
-| Border radius, header height, row height | Sizes in pixels.                                                                                                                                                                                      |
+### Step 1: Data
 
-### Data tab
+The preview and the exported example both use the data you load here. Choose where it comes from under **Load data**:
 
-The preview, and the exported example, use whichever data you load here.
+| Source      | What it does                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sample      | Three built-in datasets: **Orders**, **Users** and **Products**. Users has nested objects and booleans, which is handy for trying out nested keys.                                                                                                                                                                                                                           |
+| From an API | Enter the **Web address**, then click the **Load data** button. **Data path** is where the rows are in the response, e.g. `data.items`. Leave it empty and the builder finds the first list of objects for you. The request comes from your browser, so the API must allow requests from other sites (CORS). The exported example fetches the same address in a `useEffect`. |
+| Paste JSON  | Paste a list of objects, or an object that contains one, into **Your rows**, then click the **Load data** button.                                                                                                                                                                                                                                                            |
 
-- **Sample:** three built-in datasets. _Users_ has nested objects and booleans, which is handy for trying out nested keys.
-- **API:** enter an endpoint URL and optionally a **data path** (where the array lives in the response, e.g. `data.items`). Leave the path empty and the builder finds the first array of objects for you. The request comes from your browser, so the API must allow cross-origin requests (CORS). The exported example fetches the same URL in a `useEffect`.
-- **JSON:** paste an array of objects, or an object that contains one.
+**What's loaded** lists the keys that were found, each with a sample value. Any of them can be a column.
 
-Loading new data rebuilds the columns from the data's keys. Up to 8 columns are created; add the rest in the Columns tab.
+New data replaces the columns, including changes you made to them. Style and footer stay as they are. Up to 8 columns are created; add the rest under **Columns**.
 
-### Columns tab
+### Step 2: Columns
 
-Each column card can be moved up or down, deleted, or expanded to edit:
+**Shown in the table** lists your columns in order. Drag a column by its handle, or use the arrow buttons, to move it. The bin deletes it. Click its name to open its settings, which are in three tabs:
 
-| Option                         | What it does                                                                                                                                                     |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Header                         | The column title.                                                                                                                                                |
-| Data key                       | Which value the column shows. The list contains every key in your data, including nested ones like `address.city`, each with a sample value.                     |
-| Alignment                      | Left, center or right, for both the header and the cells. Number columns default to right-aligned.                                                               |
-| Sortable                       | Whether clicking the header sorts by this column.                                                                                                                |
-| Pin column                     | **Left** or **Right** keeps the column visible while the table scrolls sideways. **Pinned width** fixes its width, which the sticky offsets are calculated from. |
-| Font, size, weight, text color | Typography for the column's cells. Google fonts (Inter, Poppins, …) must also be loaded in your app, and the exported example lists the ones it uses.            |
-
-Below the list, **Pinned columns** controls how every pinned column looks: a **divider line** and a **shadow** (size, strength and color) cast over the scrolling columns.
+| Tab     | Setting                      | What it does                                                                                                                                |
+| ------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Content | Title                        | The text in the header.                                                                                                                     |
+| Content | Data key                     | Which value the column shows. The list has every key in your data, including nested ones like `address.city`, each with a sample value.     |
+| Content | Alignment                    | **Left**, **Center** or **Right**, for both the header and the cells. Number columns start right-aligned.                                   |
+| Content | Sortable                     | Whether clicking the title sorts the table by this column.                                                                                  |
+| Text    | Font, Font size, Font weight | How the column's cells look. Google fonts (Inter, Poppins, …) must also be loaded in your app. The exported example lists the ones it uses. |
+| Text    | Text color                   | Color of the column's cells.                                                                                                                |
+| Pinning | Pin column                   | **Left** or **Right** keeps the column visible while the table scrolls sideways.                                                            |
+| Pinning | Pinned width                 | Shown once the column is pinned. A pinned column needs a fixed width, because the position of the next pinned column depends on it.         |
 
 **Add column** adds the first key that isn't shown yet. **Regenerate** rebuilds all columns from the data.
 
-### Footer tab
+The **Pinned columns** section sets how all pinned columns look: a **Divider line**, and a **Shadow** over the scrolling columns with its own **Shadow size**, **Shadow strength** and **Shadow color**.
 
-| Control           | What it does                                                                                                                              |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Pagination        | Splits rows into pages. **Rows per page** sets the page size.                                                                             |
-| Button style      | **Outline**, **Solid** or **Soft** page buttons. The current page always uses the primary color.                                          |
-| Button shape      | **Square**, **Rounded** or **Pill**.                                                                                                      |
-| Show total        | Shows a row count. **Format**: "Showing 1–10 of 42", "1–10 of 42", "Page 1 of 5" or "Total: 42". **Style**: Muted, Bold numbers or Badge. |
-| Footer background | Empty means _same as the table background_.                                                                                               |
+### Step 3: Style
 
-With pagination and the total both off, the table has no footer.
+Settings are grouped by the part of the table they change.
 
-### Preview toolbar
+| Section     | Setting             | What it does                                                                                                                                                                |
+| ----------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Theme       | Table theme         | **Light**, **Dark**, **Ink**, **Ledger**, **Brick** or **Blueprint**. Sets all the table's colors at once, but no sizes. A primary color you picked yourself is kept.       |
+| Theme       | Primary color       | Accent color: active sort icon, current page button, loader, empty-state icon and the hover bar. Text on it switches between black and white by itself.                     |
+| Whole table | Table type          | **Plain** (row dividers only), **Striped** (alternating rows) or **Bordered** (every cell outlined).                                                                        |
+| Whole table | Background, Border  | The table's base color, and the color of the outer border, row lines and cell borders.                                                                                      |
+| Whole table | Text                | Color of the rows' text. _Auto_ picks near-black or near-white to suit the table's background, so it stays readable.                                                        |
+| Whole table | Corner radius       | How round the table's corners are.                                                                                                                                          |
+| Header      | Background, Text    | Colors of the header row. _Auto_ text is a muted version of the table's text color.                                                                                         |
+| Header      | Bottom border       | Line under the header. _Same as border_ follows the table's border color.                                                                                                   |
+| Header      | Height              | Height of the header row.                                                                                                                                                   |
+| Header      | Sticky header       | Keeps the header visible while rows scroll. **Max table height** sets how tall the table gets before it scrolls.                                                            |
+| Rows        | Height              | Height of each row.                                                                                                                                                         |
+| Rows        | Odd rows, Even rows | The two stripe colors. Shown when the table type is **Striped**.                                                                                                            |
+| Rows        | Hover style         | **Fill** changes the row's background when you point at it. **Accent bar** also adds a colored strip at the start of the row, with its own **Bar color** and **Bar width**. |
+| Rows        | Hover background    | Background of the row you point at. _None_ leaves it unchanged.                                                                                                             |
 
-- **Desktop / Tablet / Mobile** narrows the preview so you can check horizontal scrolling and pinned columns.
-- **Data / Loading / Empty** shows each state of the table.
+To choose a color, click it and pick a swatch or enter your own. **Reset** at the top puts the whole look back to the start, including the footer and pinned columns.
+
+### Step 4: Footer
+
+| Section      | Setting                      | What it does                                                                                     |
+| ------------ | ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| Pagination   | Split rows into pages        | Turns pagination on or off.                                                                      |
+| Pagination   | Rows per page                | 5, 10, 20 or 50.                                                                                 |
+| Pagination   | Button style                 | **Outline**, **Solid** or **Soft** page buttons. The current page always uses the primary color. |
+| Pagination   | Button shape                 | **Square**, **Rounded** or **Pill**.                                                             |
+| Row count    | Show how many rows there are | Turns the row count on or off.                                                                   |
+| Row count    | Wording                      | "Showing 1–10 of 42", "1–10 of 42", "Page 1 of 5" or "Total: 42".                                |
+| Row count    | Text style                   | **Muted**, **Bold numbers** or **Badge**.                                                        |
+| Whole footer | Background                   | Color behind the footer. _Same as table_ follows the table's background.                         |
+
+With pagination and the row count both off, the table has no footer.
+
+### Preview
+
+- **Width:** **Desktop**, **Tablet** or **Mobile**. Narrow widths show how the table scrolls sideways and how pinned columns behave. On phones this choice is hidden, because the screen is already narrow.
+- **Show:** **Rows**, **Loading** or **Empty**, to see each state of the table.
 - Click a header to try sorting, and use the page buttons to try pagination.
 
-### Dashboard theme
+### Undo
 
-The sun/moon button switches the builder between **Light**, **Dark** and **System**. While the table's colors are still the default palette, they follow the theme. Once you customize them, they're left alone. The table's text color always follows the **table's own background**, never the dashboard theme.
+Loading data, **Regenerate**, **Reset**, deleting a column and **Start over** show a short message with an **Undo** button. You can also press Ctrl+Z (Cmd+Z on a Mac) while the message is visible. It goes back one step, and only changes what that action changed.
+
+### Light and dark builder
+
+The sun or moon button switches the builder between **Light**, **Dark** and **System**. On phones it's in the **⋯** menu.
+
+A new table follows the builder: light in a light builder, dark in a dark one. Once you pick a table theme or change any color except the primary color, the table keeps its colors. **Reset** and **Start over** make it follow the builder again.
 
 ### Saving and starting over
 
-Everything you change is saved in your browser (localStorage) and restored when you come back. Sample data is saved by name; API and pasted data save their rows (up to 500). To reset, open the **⋯** menu → **Start over**.
+Everything is saved in your browser and restored when you come back. API and pasted data keep their first 500 rows. To go back to the beginning, open the **⋯** menu and choose **Start over**.
 
 ## Exporting your table
 
-**Export code** opens a dialog with two files. Each has **Copy** and **Download** buttons.
+**Export code** opens a dialog with three steps. Choose **TypeScript** or **JavaScript** at the top first.
 
-| File                         | Contents                                                                                                                                                                                   |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `data-table.tsx` / `.jsx`    | The reusable component: your theme, TanStack setup, the `DataTable` component, the column helper, and the footer and pinning code if you use them. Save it as `components/data-table.tsx`. |
-| `example-table.tsx` / `.jsx` | A row type worked out from your data (TypeScript only), your columns, and your data, either embedded (sample/JSON) or fetched from your API, rendered with `<DataTable />`.                |
+1. **Install the packages.** Pick your package manager and copy the command.
+2. **Add the table.** Copy or download `data-table`, and save it in your `components` folder.
+3. **Add the example.** Do the same with `example-table`, then put `<ExampleTable />` on a page.
+
+| File                         | Contents                                                                                                                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-table.tsx` / `.jsx`    | The reusable component: your theme, TanStack setup, the `DataTable` component, the column helper, and the footer and pinning code if you use them.                          |
+| `example-table.tsx` / `.jsx` | A row type worked out from your data (TypeScript only), your columns, and your data, either embedded (sample or JSON) or fetched from your API, shown with `<DataTable />`. |
 
 The exported component **only contains the features you switched on**. With pagination off, there's no pagination code; with no pinned columns, there's no pinning code. If you need a feature later, switch it on in the builder and export again.
 
-**TypeScript or JavaScript:** both come from the same template. The JavaScript version is the TypeScript one with the types removed.
+Both languages come from the same template. The JavaScript version is the TypeScript one with the types removed.
 
 ## Using the DataTable component
 
@@ -308,7 +335,7 @@ const { data, total, isLoading } = useOrders({ page, pageSize: 10 });
 />;
 ```
 
-The footer's total text and page buttons are then based on `total`. Your old `{ total, page, limit }` maps to `{ total, page, pageSize: limit, onPageChange }`.
+The footer's row count and page buttons are then based on `total`. Your old `{ total, page, limit }` maps to `{ total, page, pageSize: limit, onPageChange }`.
 
 ## Pinned columns
 
@@ -498,22 +525,22 @@ The `meta: { pin: "end" }` on the actions column needs an export with column pin
 
 Every color and size lives in the `theme` object at the top of `data-table.tsx`. Change a value there and the whole table updates:
 
-| Variable                                                                     | Controls                                                                 |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `--dt-primary`                                                               | Accent color (sort icon, active page, loader, hover bar).                |
-| `--dt-primary-foreground`                                                    | Text on the primary color (active page number).                          |
-| `--dt-primary-soft`                                                          | Light tint of the primary (empty-state icon, soft buttons, badge total). |
-| `--dt-bg`                                                                    | Table background.                                                        |
-| `--dt-header-bg`                                                             | Header background.                                                       |
-| `--dt-border` / `--dt-header-border`                                         | Borders / line under the header.                                         |
-| `--dt-text` / `--dt-text-muted` / `--dt-header-text`                         | Body text / secondary text / header labels.                              |
-| `--dt-stripe-odd` / `--dt-stripe-even`                                       | Striped row colors.                                                      |
-| `--dt-row-hover`                                                             | Row background on hover.                                                 |
-| `--dt-hover-bar` / `--dt-hover-bar-width`                                    | Accent-bar hover color and width.                                        |
-| `--dt-footer-bg`                                                             | Footer background.                                                       |
-| `--dt-control-hover`                                                         | Hover background of the page buttons.                                    |
-| `--dt-pin-shadow-*`                                                          | Pinned-column shadow color and shape.                                    |
-| `--dt-radius` / `--dt-row-height` / `--dt-header-height` / `--dt-max-height` | Sizes.                                                                   |
+| Variable                                                                     | Controls                                                                             |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `--dt-primary`                                                               | Accent color (sort icon, active page, loader, hover bar).                            |
+| `--dt-primary-foreground`                                                    | Text on the primary color (active page number).                                      |
+| `--dt-primary-soft`                                                          | Light tint of the primary (empty-state icon, **Soft** buttons, **Badge** row count). |
+| `--dt-bg`                                                                    | Table background.                                                                    |
+| `--dt-header-bg`                                                             | Header background.                                                                   |
+| `--dt-border` / `--dt-header-border`                                         | Borders / line under the header.                                                     |
+| `--dt-text` / `--dt-text-muted` / `--dt-header-text`                         | Body text / secondary text / header labels.                                          |
+| `--dt-stripe-odd` / `--dt-stripe-even`                                       | Striped row colors.                                                                  |
+| `--dt-row-hover`                                                             | Row background on hover.                                                             |
+| `--dt-hover-bar` / `--dt-hover-bar-width`                                    | Color and width of the **Accent bar** hover style.                                   |
+| `--dt-footer-bg`                                                             | Footer background.                                                                   |
+| `--dt-control-hover`                                                         | Hover background of the page buttons.                                                |
+| `--dt-pin-shadow-*`                                                          | Pinned-column shadow color and shape.                                                |
+| `--dt-radius` / `--dt-row-height` / `--dt-header-height` / `--dt-max-height` | Sizes.                                                                               |
 
 Only the variables your design uses are included. Several reference each other (e.g. `"--dt-header-border": "var(--dt-border)"`), so changing `--dt-border` updates both.
 
@@ -535,7 +562,7 @@ const theme = {
 
 - **Page size:** change `PAGE_SIZE`.
 - **More TanStack features** (filtering, row selection, column visibility…): add them to `tableFeatures({ ... })` in `data-table.tsx`, and every table built with the component gets them.
-- **Texts:** "Loading...", "No data found" (the `emptyMessage` default) and the total text are plain strings in `data-table.tsx`, easy to translate (e.g. wrap them in `t()` if you use i18next).
+- **Texts:** "Loading...", "No data found" (the `emptyMessage` default) and the row count are plain strings in `data-table.tsx`, easy to translate (e.g. wrap them in `t()` if you use i18next).
 
 ## Troubleshooting
 
@@ -548,7 +575,7 @@ const theme = {
 | The table re-renders or resets constantly    | `columns` (or the `data` fallback) is a new array on every render. Move `columns` outside the component or wrap it in `useMemo`.                           |
 | Sorting only sorts the current page          | Expected with server-side pagination. See [Sorting](#sorting) for server sorting.                                                                          |
 | Pinned column doesn't stick                  | The table must be wider than its container (it only sticks while scrolling sideways), and the export must include pinning (pin a column before exporting). |
-| API fetch fails in the builder               | The API blocks cross-origin browser requests (CORS). Paste a sample response in the **JSON** tab instead.                                                  |
+| API fetch fails in the builder               | The API blocks cross-origin browser requests (CORS). Copy a response and use **Paste JSON** in the **Data** step instead.                                  |
 | A Google font doesn't show up                | Load it in your app (e.g. `next/font/google`). The exported example lists the fonts it uses.                                                               |
 
 ## Working on React Table Pro

@@ -1,44 +1,75 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-import { type TableAppearance, defaultAppearance } from "@/components/data-table";
+import { type TableAppearance, defaultAppearance, isDarkColor } from "@/components/data-table";
 
-import { TABLE_COLOR_KEYS, TABLE_COLOR_PRESETS, type ThemeMode } from "../config";
+import {
+  TABLE_COLOR_KEYS,
+  TABLE_COLOR_PRESETS,
+  TABLE_THEMES,
+  type TableColors,
+  type TableTheme,
+  type ThemeMode,
+} from "../config";
 import { STORAGE_PREFIX, safeStorage } from "./persist";
+import { registerUndo, withUndo } from "./undo";
 
 type AppearanceStore = {
   appearance: TableAppearance;
+  /** Light table in a light builder, dark in a dark one. Ends once the user picks a table theme. */
+  followsBuilder: boolean;
   setAppearance: <K extends keyof TableAppearance>(key: K, value: TableAppearance[K]) => void;
   /** Back to defaults, with table colors for the given dashboard theme. */
   reset: (mode: ThemeMode) => void;
-  applyColorPreset: (mode: ThemeMode) => void;
+  /** Sets the theme's colors. A primary color the user picked themselves is kept. */
+  applyTheme: (theme: TableTheme) => void;
   /**
-   * Called when the dashboard theme changes: swaps to the matching color preset,
-   * but only while the colors are still the other preset — custom colors are kept.
+   * Called on load and when the builder's theme changes: swaps to the matching color
+   * preset, unless the user picked a table theme or changed a color.
    */
   syncColorsWithTheme: (mode: ThemeMode) => void;
 };
 
 const otherMode = (mode: ThemeMode): ThemeMode => (mode === "dark" ? "light" : "dark");
 
-export const matchesColorPreset = (appearance: TableAppearance, mode: ThemeMode) =>
-  TABLE_COLOR_KEYS.every((key) => appearance[key] === TABLE_COLOR_PRESETS[mode][key]);
+export const matchesColors = (appearance: TableAppearance, colors: TableColors) =>
+  TABLE_COLOR_KEYS.every((key) => appearance[key] === colors[key]);
+
+const isThemePrimary = (color: string) =>
+  TABLE_THEMES.some((theme) => theme.primaryColor === color);
 
 export const useAppearanceStore = create<AppearanceStore>()(
   persist(
     (set, get) => ({
       appearance: defaultAppearance,
+      followsBuilder: true,
 
       setAppearance: (key, value) =>
         set((state) => ({ appearance: { ...state.appearance, [key]: value } })),
 
-      reset: (mode) => set({ appearance: { ...defaultAppearance, ...TABLE_COLOR_PRESETS[mode] } }),
+      reset: (mode) =>
+        withUndo("Style and footer reset", () =>
+          set({
+            appearance: { ...defaultAppearance, ...TABLE_COLOR_PRESETS[mode] },
+            followsBuilder: true,
+          }),
+        ),
 
-      applyColorPreset: (mode) =>
-        set((state) => ({ appearance: { ...state.appearance, ...TABLE_COLOR_PRESETS[mode] } })),
+      applyTheme: ({ colors, primaryColor }) =>
+        set(({ appearance }) => ({
+          followsBuilder: false,
+          appearance: {
+            ...appearance,
+            ...colors,
+            ...(isThemePrimary(appearance.primaryColor) && { primaryColor }),
+          },
+        })),
 
       syncColorsWithTheme: (mode) => {
-        if (matchesColorPreset(get().appearance, otherMode(mode))) get().applyColorPreset(mode);
+        const { appearance, followsBuilder } = get();
+        if (followsBuilder && matchesColors(appearance, TABLE_COLOR_PRESETS[otherMode(mode)])) {
+          set({ appearance: { ...appearance, ...TABLE_COLOR_PRESETS[mode] } });
+        }
       },
     }),
     {
@@ -47,18 +78,20 @@ export const useAppearanceStore = create<AppearanceStore>()(
       storage: safeStorage,
       // Restored in the browser after the first render (see useRestoreSavedBuilder).
       skipHydration: true,
-      partialize: (state) => ({ appearance: state.appearance }),
+      partialize: ({ appearance, followsBuilder }) => ({ appearance, followsBuilder }),
       // Options added since the save get their defaults.
-      merge: (saved, current) => ({
-        ...current,
-        appearance: {
-          ...defaultAppearance,
-          ...(saved as Partial<Pick<AppearanceStore, "appearance">>)?.appearance,
-        },
-      }),
+      merge: (saved, current) => {
+        const { appearance, followsBuilder = true } = (saved ?? {}) as Partial<AppearanceStore>;
+        return { ...current, appearance: { ...defaultAppearance, ...appearance }, followsBuilder };
+      },
     },
   ),
 );
+
+registerUndo(useAppearanceStore, ({ appearance, followsBuilder }) => ({
+  appearance,
+  followsBuilder,
+}));
 
 /**
  * `{ value, onChange }` for one appearance key — spread it straight into a control:
@@ -69,3 +102,7 @@ export function useAppearanceField<K extends keyof TableAppearance>(key: K) {
   const setAppearance = useAppearanceStore((state) => state.setAppearance);
   return { value, onChange: (next: TableAppearance[K]) => setAppearance(key, next) };
 }
+
+/** Which set of swatches suits the table: by its own background, not the app's theme. */
+export const useSwatchMode = (): ThemeMode =>
+  useAppearanceStore((state) => (isDarkColor(state.appearance.backgroundColor) ? "dark" : "light"));

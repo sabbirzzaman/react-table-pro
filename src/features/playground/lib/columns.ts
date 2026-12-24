@@ -33,13 +33,13 @@ export const COLUMN_DEFAULTS: Omit<ColumnConfig, "id" | "header" | "accessorKey"
   width: DEFAULT_PIN_WIDTH,
 };
 
-export function createColumn(accessorKey: string, rows: Row[]): ColumnConfig {
+/** The settings a new column starts with. */
+function getInitialSettings(accessorKey: string, rows: Row[]): Omit<ColumnConfig, "id"> {
   const sample = getSampleValue(rows, accessorKey);
   const isNumeric = typeof sample === "number";
 
   return {
     ...COLUMN_DEFAULTS,
-    id: nextColumnId(),
     header: humanize(accessorKey),
     accessorKey,
     align: isNumeric ? "right" : "left",
@@ -47,10 +47,27 @@ export function createColumn(accessorKey: string, rows: Row[]): ColumnConfig {
   };
 }
 
-export function createColumnsFromRows(rows: Row[]): ColumnConfig[] {
-  return getLeafPaths(rows)
-    .slice(0, AUTO_COLUMN_LIMIT)
-    .map((key) => createColumn(key, rows));
+const getAutoKeys = (rows: Row[]) => getLeafPaths(rows).slice(0, AUTO_COLUMN_LIMIT);
+
+export const createColumn = (accessorKey: string, rows: Row[]): ColumnConfig => ({
+  ...getInitialSettings(accessorKey, rows),
+  id: nextColumnId(),
+});
+
+export const createColumnsFromRows = (rows: Row[]): ColumnConfig[] =>
+  getAutoKeys(rows).map((key) => createColumn(key, rows));
+
+/** Whether the columns differ from the ones made automatically for these rows. */
+export function areColumnsEdited(columns: ColumnConfig[], rows: Row[]): boolean {
+  const keys = getAutoKeys(rows);
+  if (columns.length !== keys.length) return true;
+
+  return columns.some((column, index) => {
+    const initial = getInitialSettings(keys[index], rows);
+    return (Object.keys(initial) as (keyof typeof initial)[]).some(
+      (key) => column[key] !== initial[key],
+    );
+  });
 }
 
 export function getCellStyle(column: ColumnConfig): CSSProperties {
