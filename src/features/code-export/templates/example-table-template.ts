@@ -5,7 +5,7 @@ import {
   getFontOption,
 } from "@/features/playground/config";
 import { ALIGN_CLASSES } from "@/features/playground/lib/columns";
-import { getSampleValue, isPlainObject } from "@/features/playground/lib/object-paths";
+import { getByPath, isPlainObject } from "@/features/playground/lib/object-paths";
 import type { ColumnConfig, DataSource, Row } from "@/features/playground/types";
 
 import { inferRowType } from "../infer-row-type";
@@ -29,18 +29,34 @@ export function getCellClassName(column: ColumnConfig): string {
     .join(" ");
 }
 
+/**
+ * Written into the export when a column needs it, so cells match the preview.
+ *
+ * Note: this is a copy of `formatCellValue` — keep them in sync.
+ */
+const FORMAT_CELL_SOURCE = `/** Turns booleans, objects and empty values into display text. */
+function formatCell(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+`;
+
+/** React can't render booleans or objects directly. Checks every row, as values can be mixed. */
+const needsFormatting = (column: ColumnConfig, rows: Row[]) =>
+  rows.some((row) => {
+    const value = getByPath(row, column.accessorKey);
+    return typeof value === "boolean" || (typeof value === "object" && value !== null);
+  });
+
 function renderColumn(column: ColumnConfig, rows: Row[], id: string | null): string {
-  const sample = getSampleValue(rows, column.accessorKey);
   const props: string[] = [];
 
   if (id) props.push(`id: ${str(id)}`);
   props.push(`header: ${str(column.header)}`);
   if (!column.sortable) props.push("enableSorting: false");
 
-  // React can't render booleans or objects directly.
-  if (typeof sample === "boolean") props.push("cell: (info) => String(info.getValue())");
-  else if (typeof sample === "object")
-    props.push("cell: (info) => JSON.stringify(info.getValue())");
+  if (needsFormatting(column, rows)) props.push("cell: (info) => formatCell(info.getValue())");
 
   const meta = [
     column.align !== "left" && `className: ${str(ALIGN_CLASSES[column.align])}`,
@@ -119,13 +135,17 @@ export function renderExampleTable({ columns, rows, source }: ExportInput): stri
   const hasId = rows.length > 0 && isPlainObject(rows[0]) && "id" in rows[0];
   const rowIdProp = hasId ? " getRowId={(row) => String(row.id)}" : "";
 
+  const formatCell = columns.some((column) => needsFormatting(column, rows))
+    ? FORMAT_CELL_SOURCE
+    : "";
+
   return `"use client";
 
 ${googleFonts.length ? `// Fonts used: ${googleFonts.join(", ")} — load them in your app (next/font or Google Fonts).\n\n` : ""}${source.type === "api" ? 'import { useEffect, useState } from "react";\n\n' : ""}import { DataTable, createDataTableColumnHelper } from "@/components/data-table";
 
 type Row = ${inferRowType(rows)};
 
-const col = createDataTableColumnHelper<Row>();
+${formatCell}const col = createDataTableColumnHelper<Row>();
 
 // Defined outside the component so the reference stays stable between renders.
 const columns = col.columns([

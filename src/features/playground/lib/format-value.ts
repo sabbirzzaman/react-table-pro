@@ -1,4 +1,8 @@
-/** Turns any JSON value into display text for a table cell. */
+/**
+ * Turns any JSON value into display text for a table cell.
+ *
+ * Note: the code exporter writes a copy of this function — keep them in sync.
+ */
 export function formatCellValue(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "string") return value;

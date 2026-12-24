@@ -5,3 +5,5 @@ node_modules
 pnpm-lock.yaml
 next-env.d.ts
 src/__export_check__
+.agents
+.claude
