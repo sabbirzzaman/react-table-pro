@@ -194,3 +194,7 @@ The three stores use Zustand's `persist` middleware (keys `react-table-pro:appea
 with current defaults, so adding a new option never breaks an older save — just give it a
 default in `defaultAppearance` or `COLUMN_DEFAULTS`. Sample data is saved by id; API and
 pasted rows are saved (up to 500).
+
+## License
+
+[MIT](LICENSE) © Sabbir Zzaman
