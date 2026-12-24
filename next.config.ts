@@ -4,6 +4,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    agentUpgrade: "security",
+  },
   // Lets `app/docs/page.mdx` be a route.
   pageExtensions: ["ts", "tsx", "md", "mdx"],
   turbopack: {
