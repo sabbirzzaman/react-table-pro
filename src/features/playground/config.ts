@@ -12,23 +12,25 @@ import type { ColumnConfig, FontId } from "./types";
 
 export type ThemeMode = "light" | "dark";
 
-/** Quick-pick swatches shown under each color control. */
+/*
+ * Quick-pick swatches for the color controls. Eight at most (one full row), and each
+ * one clearly different from its neighbors: fine-tuning is what the color picker is for.
+ */
 export const PRIMARY_PRESETS = [
   "#2563eb",
-  "#4f46e5",
   "#7c3aed",
   "#db2777",
-  "#e11d48",
+  "#dc2626",
   "#ea580c",
   "#16a34a",
   "#0d9488",
   "#18181b",
 ];
 
-/** Swatches follow the dashboard theme — light surfaces in light mode, dark ones in dark mode. */
+/** Light or dark set, depending on the table's own background. */
 export const BORDER_PRESETS: Record<ThemeMode, string[]> = {
-  light: ["#f1f5f9", "#e5e7eb", "#e2e8f0", "#d4d4d8", "#cbd5e1", "#a1a1aa"],
-  dark: ["#18181b", "#27272a", "#2e2e33", "#3f3f46", "#52525b", "#334155"],
+  light: ["#e5e7eb", "#cbd5e1", "#94a3b8", "#0a0a0a", "#93c5fd", "#86efac", "#fca5a5", "#c4b5fd"],
+  dark: ["#27272a", "#52525b", "#a1a1aa", "#fafafa", "#1d4ed8", "#15803d", "#b91c1c", "#6d28d9"],
 };
 
 /** Slider bounds for every numeric control, in px. */
@@ -72,7 +74,7 @@ export const FONT_OPTIONS: {
   googleFont?: string;
 }[] = [
   { id: "default", label: "Default", className: "" },
-  { id: "sans", label: "Theme sans", css: "var(--font-sans)", className: "font-sans" },
+  { id: "sans", label: "Theme sans", css: "var(--font-geist-sans)", className: "font-sans" },
   { id: "serif", label: "Theme serif", css: "ui-serif, Georgia, serif", className: "font-serif" },
   { id: "mono", label: "Theme mono", css: "var(--font-mono)", className: "font-mono" },
   {
@@ -136,28 +138,8 @@ export const API_EXAMPLES = [
 
 /** Surfaces for backgrounds, stripes, hover and footer. */
 export const SURFACE_PRESETS: Record<ThemeMode, string[]> = {
-  light: [
-    "#ffffff",
-    "#fafafa",
-    "#f8fafc",
-    "#f4f4f5",
-    "#f1f5f9",
-    "#eff6ff",
-    "#f5f3ff",
-    "#fdf2f8",
-    "#ecfdf5",
-  ],
-  dark: [
-    "#000000",
-    "#09090b",
-    "#0f0f11",
-    "#121214",
-    "#18181b",
-    "#1f1f23",
-    "#27272a",
-    "#0f172a",
-    "#1e1b2e",
-  ],
+  light: ["#ffffff", "#f1f5f9", "#d4d4d8", "#dbeafe", "#dcfce7", "#fef3c7", "#ffe4e6", "#ede9fe"],
+  dark: ["#000000", "#18181b", "#3f3f46", "#172554", "#14432a", "#451a03", "#5a0f22", "#2e1065"],
 };
 
 export const HOVER_BAR_WIDTH_RANGE = { min: 2, max: 6, step: 1 } as const;
@@ -187,7 +169,7 @@ export const TOTAL_STYLE_OPTIONS: { value: TotalStyle; label: string }[] = [
   { value: "badge", label: "Badge" },
 ];
 
-/** The surface colors swapped by the "Light table" / "Dark table" presets. */
+/** The surface colors set by a table theme. */
 export const TABLE_COLOR_KEYS = [
   "backgroundColor",
   "headerBackground",
@@ -230,8 +212,112 @@ export const TABLE_COLOR_PRESETS: Record<ThemeMode, TableColors> = {
   },
 };
 
-/** Text swatches: darks for light tables, lights for dark tables. */
-export const TEXT_PRESETS = ["#0a0a0a", "#334155", "#52525b", "#a1a1aa", "#e4e4e7", "#fafafa"];
+/** Text swatches: neutrals from dark to light, then three inks. */
+export const TEXT_PRESETS = [
+  "#0a0a0a",
+  "#334155",
+  "#71717a",
+  "#d4d4d8",
+  "#fafafa",
+  "#1d4ed8",
+  "#15803d",
+  "#b91c1c",
+];
+
+export type TableTheme = {
+  id: string;
+  label: string;
+  /** Used unless the user picked a primary color of their own. */
+  primaryColor: string;
+  colors: TableColors;
+};
+
+/**
+ * Ready-made looks in the Style panel. They set colors only, never sizes or layout.
+ * The table marks its sorted column in the primary color, so that has to stand out on the header.
+ */
+export const TABLE_THEMES: TableTheme[] = [
+  {
+    id: "light",
+    label: "Light",
+    primaryColor: defaultAppearance.primaryColor,
+    colors: TABLE_COLOR_PRESETS.light,
+  },
+  {
+    id: "dark",
+    label: "Dark",
+    primaryColor: defaultAppearance.primaryColor,
+    colors: TABLE_COLOR_PRESETS.dark,
+  },
+  {
+    id: "ink",
+    label: "Ink",
+    primaryColor: "#cf430c",
+    colors: {
+      backgroundColor: "#ffffff",
+      headerBackground: "#111111",
+      headerBorderColor: "",
+      borderColor: "#111111",
+      textColor: "",
+      headerTextColor: "#ffffff",
+      stripeOddColor: "#ffffff",
+      stripeEvenColor: "#ececec",
+      hoverColor: "#ffec99",
+      footerBackground: "",
+    },
+  },
+  {
+    id: "ledger",
+    label: "Ledger",
+    primaryColor: "#17663a",
+    colors: {
+      backgroundColor: "#fafdf9",
+      headerBackground: "#d2e7d3",
+      headerBorderColor: "#17663a",
+      borderColor: "#c5dcc8",
+      textColor: "#081a0f",
+      headerTextColor: "#17663a",
+      stripeOddColor: "#fafdf9",
+      stripeEvenColor: "#e3f0e3",
+      hoverColor: "#d2e7d3",
+      footerBackground: "",
+    },
+  },
+  {
+    id: "brick",
+    label: "Brick",
+    primaryColor: "#a8371f",
+    colors: {
+      backgroundColor: "#fffaf8",
+      headerBackground: "#f8ddd5",
+      headerBorderColor: "#a8371f",
+      borderColor: "#ebcdc4",
+      textColor: "#30130c",
+      headerTextColor: "#96301a",
+      stripeOddColor: "#fffaf8",
+      stripeEvenColor: "#fae7e1",
+      hoverColor: "#f6d9d0",
+      footerBackground: "",
+    },
+  },
+  {
+    id: "blueprint",
+    label: "Blueprint",
+    primaryColor: "#8fbcff",
+    colors: {
+      backgroundColor: "#10234a",
+      headerBackground: "#1b3a75",
+      headerBorderColor: "#8fbcff",
+      borderColor: "#34548f",
+      textColor: "#eaf1ff",
+      headerTextColor: "#c4dbff",
+      stripeOddColor: "#10234a",
+      stripeEvenColor: "#162d5c",
+      hoverColor: "#22437f",
+      footerBackground: "",
+    },
+  },
+];
 
 export const PIN_OPTIONS: { value: ColumnConfig["pin"]; label: string }[] = [
   { value: "none", label: "None" },
@@ -250,4 +336,4 @@ export const PREVIEW_WIDTHS = [
 
 export const PIN_SHADOW_SIZE_RANGE = { min: 4, max: 32, step: 1 } as const;
 export const PIN_SHADOW_OPACITY_RANGE = { min: 5, max: 60, step: 1 } as const;
-export const SHADOW_COLOR_PRESETS = ["#000000", "#0f172a", "#334155", "#1e3a8a", "#4c1d95"];
+export const SHADOW_COLOR_PRESETS = ["#000000", "#475569", "#1e40af", "#6d28d9"];

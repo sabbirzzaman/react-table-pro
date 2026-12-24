@@ -9,8 +9,7 @@ import {
   SURFACE_PRESETS,
   TOTAL_STYLE_OPTIONS,
 } from "../../config";
-import { useThemeMode } from "../../hooks/use-theme-mode";
-import { useAppearanceStore } from "../../store/use-appearance-store";
+import { useAppearanceStore, useSwatchMode } from "../../store/use-appearance-store";
 import {
   AppearanceColorField,
   AppearanceSegmentedField,
@@ -18,6 +17,7 @@ import {
   AppearanceSwitchField,
 } from "../controls/appearance-fields";
 import { ControlSection } from "../controls/control-section";
+import { PanelHeader } from "./panel-header";
 
 const TOTAL_FORMAT_OPTIONS = (Object.keys(TOTAL_FORMATS) as TotalFormat[]).map((format) => ({
   value: format,
@@ -28,23 +28,19 @@ export function FooterPanel() {
   const pagination = useAppearanceStore((state) => state.appearance.pagination);
   const showTotal = useAppearanceStore((state) => state.appearance.showTotal);
   const backgroundColor = useAppearanceStore((state) => state.appearance.backgroundColor);
-  const mode = useThemeMode();
+  const swatches = useSwatchMode();
 
   return (
     <div className="flex flex-col">
-      <div className="border-b px-5 py-3">
-        <h2 className="text-sm font-semibold">Footer</h2>
-        <p className="text-xs text-muted-foreground">
-          {pagination || showTotal ? "Shown below the rows." : "Hidden — turn something on."}
-        </p>
-      </div>
+      <PanelHeader
+        title="Footer"
+        description={
+          pagination || showTotal ? "Shown below the rows" : "Hidden until you turn something on"
+        }
+      />
 
-      <ControlSection title="Pagination">
-        <AppearanceSwitchField
-          field="pagination"
-          label="Pagination"
-          description="Split rows into pages"
-        />
+      <ControlSection id="footer/pagination" title="Pagination" defaultOpen>
+        <AppearanceSwitchField field="pagination" label="Split rows into pages" />
         {pagination && (
           <>
             <AppearanceSelectField
@@ -69,22 +65,18 @@ export function FooterPanel() {
         )}
       </ControlSection>
 
-      <ControlSection title="Total">
-        <AppearanceSwitchField
-          field="showTotal"
-          label="Show total"
-          description="Row count next to the pagination"
-        />
+      <ControlSection id="footer/total" title="Row count" defaultOpen>
+        <AppearanceSwitchField field="showTotal" label="Show how many rows there are" />
         {showTotal && (
           <>
             <AppearanceSelectField
               field="totalFormat"
-              label="Format"
+              label="Wording"
               options={TOTAL_FORMAT_OPTIONS}
             />
             <AppearanceSegmentedField
               field="totalStyle"
-              label="Style"
+              label="Text style"
               options={TOTAL_STYLE_OPTIONS}
             />
           </>
@@ -92,11 +84,11 @@ export function FooterPanel() {
       </ControlSection>
 
       {(pagination || showTotal) && (
-        <ControlSection title="Colors">
+        <ControlSection id="footer/background" title="Whole footer">
           <AppearanceColorField
             field="footerBackground"
-            label="Footer background"
-            presets={SURFACE_PRESETS[mode ?? "light"]}
+            label="Background"
+            presets={SURFACE_PRESETS[swatches]}
             clearable
             emptyLabel="Same as table"
             fallback={backgroundColor}

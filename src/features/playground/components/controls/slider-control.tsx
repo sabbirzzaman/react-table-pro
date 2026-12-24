@@ -27,10 +27,10 @@ export function SliderControl({
   const id = useId();
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-1">
       <div className="flex items-center justify-between">
         <Label htmlFor={id}>{label}</Label>
-        <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
+        <span className="font-mono text-xs text-foreground tabular-nums">
           {value}
           {unit}
         </span>

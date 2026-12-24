@@ -41,6 +41,8 @@ function inferType(values: unknown[], depth: number): string {
 
 function objectType(objects: Row[], depth: number): string {
   const keys = [...new Set(objects.flatMap((object) => Object.keys(object)))];
+  // `{}` would allow any value, not just objects.
+  if (!keys.length) return "Record<string, unknown>";
 
   const fields = keys.map((key) => {
     const present = objects.filter((object) => key in object);

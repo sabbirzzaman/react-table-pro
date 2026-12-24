@@ -1,7 +1,14 @@
 "use client";
 
-import { ArrowCounterClockwiseIcon, DotsThreeIcon, FloppyDiskIcon } from "@phosphor-icons/react";
+import {
+  ArrowCounterClockwiseIcon,
+  BookOpenTextIcon,
+  DotsThreeIcon,
+  FloppyDiskIcon,
+} from "@phosphor-icons/react";
+import Link from "next/link";
 
+import { ThemeMenuItems } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,6 +21,7 @@ import {
 
 import { useThemeMode } from "../hooks/use-theme-mode";
 import { useAppearanceStore } from "../store/use-appearance-store";
+import { withUndo } from "../store/undo";
 import { useDataStore } from "../store/use-data-store";
 
 export function ProjectMenu() {
@@ -21,20 +29,32 @@ export function ProjectMenu() {
   const resetAppearance = useAppearanceStore((state) => state.reset);
   const loadSample = useDataStore((state) => state.loadSample);
 
-  // Living in a menu means it takes two clicks — enough of a guard against accidents.
-  const startOver = () => {
-    resetAppearance(mode ?? "light");
-    loadSample("orders"); // also regenerates the columns
-  };
+  const startOver = () =>
+    withUndo("Started over", () => {
+      resetAppearance(mode ?? "light");
+      loadSample("orders"); // also regenerates the columns
+    });
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" aria-label="Project options">
+        <Button variant="ghost" size="icon" aria-label="More options">
           <DotsThreeIcon weight="bold" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
+        {/* Phones have no room for these in the header. */}
+        <div className="sm:hidden">
+          <DropdownMenuItem asChild>
+            <Link href="/docs">
+              <BookOpenTextIcon />
+              Docs
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <ThemeMenuItems />
+          <DropdownMenuSeparator />
+        </div>
         <DropdownMenuLabel className="flex items-center gap-2 font-normal text-muted-foreground">
           <FloppyDiskIcon />
           Saved in this browser

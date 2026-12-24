@@ -4,26 +4,19 @@
 @plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));
+/* Fingers instead of a mouse: click targets grow to 44px. */
+@custom-variant touch {
+  @media (pointer: coarse), (width < 40rem) {
+    @slot;
+  }
+}
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-archivo);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -40,6 +33,18 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-paper: var(--paper);
+  --color-sheet: var(--sheet);
+  --color-ink: var(--ink);
+  --color-bar-light: var(--bar-light);
+  --color-step-data: var(--step-data);
+  --color-step-data-foreground: var(--step-data-foreground);
+  --color-step-columns: var(--step-columns);
+  --color-step-columns-foreground: var(--step-columns-foreground);
+  --color-step-style: var(--step-style);
+  --color-step-style-foreground: var(--step-style-foreground);
+  --color-step-footer: var(--step-footer);
+  --color-step-footer-foreground: var(--step-footer-foreground);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -50,6 +55,79 @@
 }
 
 :root {
+  /* Print palette: paper, sheet and ink, plus one ink per builder step. */
+  --paper: #dde6da;
+  --sheet: #f3f7f0;
+  --ink: #14213d;
+  --ink-soft: #46506a;
+  --ink-green: #0b6b48;
+  --ink-blue: #1d4ed0;
+  --ink-yellow: #ffc62b;
+  --ink-pink: #f58ab3;
+  --ink-red: #bf2a17;
+  /* Stripes of the preview sheet. Darker than a white table, so the table stands out. */
+  --bar-light: #eaf1e7;
+  --bar-dark: #cfe0cd;
+
+  --step-data: var(--ink-green);
+  --step-data-foreground: #ffffff;
+  --step-columns: var(--ink-blue);
+  --step-columns-foreground: #ffffff;
+  /* Yellow and pink are too light for white text or to stand alone on paper: dark text, ink outline. */
+  --step-style: var(--ink-yellow);
+  --step-style-foreground: #14213d;
+  --step-footer: var(--ink-pink);
+  --step-footer-foreground: #14213d;
+
+  /* shadcn roles. */
+  --background: var(--sheet);
+  --foreground: var(--ink);
+  --card: var(--sheet);
+  --card-foreground: var(--ink);
+  --popover: var(--sheet);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--sheet);
+  --secondary: var(--paper);
+  --secondary-foreground: var(--ink);
+  --muted: var(--paper);
+  --muted-foreground: var(--ink-soft);
+  --accent: var(--paper);
+  --accent-foreground: var(--ink);
+  --destructive: var(--ink-red);
+  --border: var(--ink);
+  --input: var(--ink);
+  --ring: var(--ink-blue);
+  --radius: 0rem;
+  /* Solid block that raised controls and floating panels sit on. */
+  --block: color-mix(in oklab, var(--ink) 40%, var(--sheet));
+}
+
+.dark {
+  --paper: #121a2e;
+  --sheet: #1b2540;
+  --ink: #edf3ea;
+  --ink-soft: #a7b1c6;
+  --ink-green: #3fc48d;
+  --ink-blue: #86a8ff;
+  --ink-red: #ff8472;
+  --bar-light: #22304f;
+  --bar-dark: #2a3b5e;
+
+  --step-data-foreground: #14213d;
+  --step-columns-foreground: #14213d;
+
+  /* Softer than full ink, which glares as an outline on dark paper. */
+  --border: #7c8aac;
+  --input: #7c8aac;
+}
+
+/*
+ * The live preview shows the user's table as it will look in their own project, so it gets
+ * stock shadcn tokens instead of the builder's theme. Without this, the builder's square
+ * corners would turn "Rounded" page buttons square here but not in the exported code.
+ */
+.table-scope {
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -68,23 +146,14 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --font-sans: var(--font-geist-sans);
+
+  color: var(--foreground);
+  font-family: var(--font-sans);
 }
 
-.dark {
+.dark .table-scope {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -103,19 +172,90 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+}
+
+/* Grainy paper. For empty surfaces only — never behind table rows, inputs or code. */
+@utility paper-grain {
+  background-color: var(--paper);
+  background-image: url("./paper-grain.png");
+  background-size: 192px;
+}
+
+/* Green-bar printer paper: flat stripes. */
+@utility green-bars {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--bar-light) 0 28px,
+    var(--bar-dark) 28px 56px
+  );
+}
+
+/* Column of feed holes. `round` fits a whole number of them, so none is ever cut in half. */
+@utility punched-holes {
+  --hole: 5px;
+  background-image: radial-gradient(
+    circle at center,
+    var(--paper) calc(var(--hole) - 0.5px),
+    var(--border) var(--hole) calc(var(--hole) + 1.5px),
+    transparent calc(var(--hole) + 2px)
+  );
+  background-position: center top;
+  background-repeat: no-repeat round;
+  background-size: 100% 42px;
+
+  @media (width >= 40rem) {
+    --hole: 6px;
+  }
+}
+
+/* Button on a solid offset block. Clicking it, or opening its menu, presses it down. */
+@utility press-block {
+  box-shadow: 3px 3px 0 0 var(--block);
+  transition:
+    translate 80ms ease-out,
+    box-shadow 80ms ease-out,
+    background-color 80ms ease-out;
+
+  &:active,
+  &[aria-expanded="true"] {
+    translate: 3px 3px;
+    box-shadow: 0 0 0 0 var(--block);
+  }
+  &:disabled {
+    box-shadow: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* The one keyboard focus style for every control. */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Wide, heavy cut of Archivo for the product name and panel titles. */
+@utility type-display {
+  font-weight: 800;
+  font-stretch: 125%;
+}
+
+/* Typography plugin (docs) in the app's inks. These follow the dark theme by themselves. */
+@utility prose-ink {
+  --tw-prose-body: var(--foreground);
+  --tw-prose-headings: var(--foreground);
+  --tw-prose-lead: var(--foreground);
+  --tw-prose-links: var(--ink-blue);
+  --tw-prose-bold: var(--foreground);
+  --tw-prose-counters: var(--muted-foreground);
+  --tw-prose-bullets: var(--muted-foreground);
+  --tw-prose-hr: var(--border);
+  --tw-prose-code: var(--foreground);
+  --tw-prose-pre-code: var(--foreground);
+  --tw-prose-pre-bg: transparent;
 }
 
 @layer base {
@@ -134,9 +274,14 @@
   }
 }
 
-/* Shiki (docs code blocks): light colors are inline; switch to the dark theme's variables. */
+/*
+ * Shiki (code blocks): light colors are inline; switch to the dark theme's variables.
+ * No background of its own, so code sits on the same sheet as everything else.
+ */
+.shiki {
+  background-color: transparent !important;
+}
 .dark .shiki,
 .dark .shiki span {
   color: var(--shiki-dark) !important;
-  background-color: var(--shiki-dark-bg) !important;
 }

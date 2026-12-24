@@ -5,6 +5,7 @@ import { useId } from "react";
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 import {
@@ -32,7 +33,13 @@ const ALIGN_OPTIONS = [
   { value: "right", label: "Right", icon: TextAlignRightIcon },
 ] as const;
 
-const TEXT_COLOR_PRESETS = ["#0a0a0a", "#525252", "#a3a3a3", ...PRIMARY_PRESETS.slice(0, 6)];
+const TEXT_COLOR_PRESETS = ["#0a0a0a", "#525252", "#a3a3a3", ...PRIMARY_PRESETS.slice(0, 5)];
+
+const SECTIONS = [
+  { value: "content", label: "Content" },
+  { value: "text", label: "Text" },
+  { value: "pinning", label: "Pinning" },
+];
 
 export function ColumnEditor({ column }: { column: ColumnConfig }) {
   const rows = useDataStore((state) => state.rows);
@@ -48,85 +55,69 @@ export function ColumnEditor({ column }: { column: ColumnConfig }) {
   );
 
   return (
-    <div className="space-y-5 border-t bg-muted/30 px-4 py-4">
-      <div className="space-y-2">
-        <Label htmlFor={headerId}>Header</Label>
-        <Input
-          id={headerId}
-          value={column.header}
-          onChange={(event) => update({ header: event.target.value })}
-        />
-      </div>
+    <Tabs defaultValue="content" className="gap-0 border-t-2 p-2">
+      <TabsList aria-label={`${column.header || "Untitled"} settings`} className="w-full">
+        {SECTIONS.map(({ value, label }) => (
+          <TabsTrigger key={value} value={value} className="h-8 text-xs">
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
 
-      <SelectControl
-        label="Data key"
-        value={column.accessorKey}
-        options={keyOptions}
-        onChange={(accessorKey) =>
-          update({
-            accessorKey,
-            // Follow the key with the header unless the user renamed it.
-            ...(column.header === humanize(column.accessorKey) && {
-              header: humanize(accessorKey),
-            }),
-          })
-        }
-      />
-
-      <div className="space-y-2">
-        <Label>Alignment</Label>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          spacing={0}
-          value={column.align}
-          onValueChange={(align) => align && update({ align: align as ColumnAlign })}
-          className="w-full"
-        >
-          {ALIGN_OPTIONS.map(({ value, label, icon: Icon }) => (
-            <ToggleGroupItem key={value} value={value} aria-label={label} className="flex-1">
-              <Icon />
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
-
-      <SwitchControl
-        label="Sortable"
-        description="Click the header to sort by this column"
-        checked={column.sortable}
-        onChange={(sortable) => update({ sortable })}
-      />
-
-      <div className="space-y-5 border-t pt-4">
-        <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          Pinning
-        </p>
-        <SegmentedControl
-          label="Pin column"
-          value={column.pin}
-          onChange={(pin) => update({ pin })}
-          options={PIN_OPTIONS}
-        />
-        {column.pin !== "none" ? (
-          <SliderControl
-            label="Pinned width"
-            value={column.width}
-            onChange={(width) => update({ width })}
-            {...PIN_WIDTH_RANGE}
+      <TabsContent value="content" className="space-y-4 pt-4 pb-1">
+        <div className="space-y-2">
+          <Label htmlFor={headerId}>Title</Label>
+          <Input
+            id={headerId}
+            value={column.header}
+            onChange={(event) => update({ header: event.target.value })}
           />
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            Pinned columns stay visible while the table scrolls sideways. Try the Mobile preview.
-          </p>
-        )}
-      </div>
+        </div>
 
-      <div className="space-y-5 border-t pt-4">
-        <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          Cell text
-        </p>
+        <SelectControl
+          label="Data key"
+          value={column.accessorKey}
+          options={keyOptions}
+          onChange={(accessorKey) =>
+            update({
+              accessorKey,
+              // Follow the key with the header unless the user renamed it.
+              ...(column.header === humanize(column.accessorKey) && {
+                header: humanize(accessorKey),
+              }),
+            })
+          }
+        />
 
+        <div className="space-y-2">
+          <Label>Alignment</Label>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            spacing={0}
+            value={column.align}
+            onValueChange={(align) => align && update({ align: align as ColumnAlign })}
+            className="w-full"
+            aria-label="Alignment"
+          >
+            {ALIGN_OPTIONS.map(({ value, label, icon: Icon }) => (
+              <ToggleGroupItem key={value} value={value} className="flex-1 px-1">
+                <Icon />
+                {label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+
+        <SwitchControl
+          label="Sortable"
+          description="Click the title to sort"
+          checked={column.sortable}
+          onChange={(sortable) => update({ sortable })}
+        />
+      </TabsContent>
+
+      <TabsContent value="text" className="space-y-4 pt-4 pb-1">
         <SelectControl
           label="Font"
           value={column.fontFamily}
@@ -164,7 +155,29 @@ export function ColumnEditor({ column }: { column: ColumnConfig }) {
           presets={TEXT_COLOR_PRESETS}
           clearable
         />
-      </div>
-    </div>
+      </TabsContent>
+
+      <TabsContent value="pinning" className="space-y-4 pt-4 pb-1">
+        <SegmentedControl
+          label="Pin column"
+          value={column.pin}
+          onChange={(pin) => update({ pin })}
+          options={PIN_OPTIONS}
+        />
+        {column.pin !== "none" && (
+          <SliderControl
+            label="Pinned width"
+            value={column.width}
+            onChange={(width) => update({ width })}
+            {...PIN_WIDTH_RANGE}
+          />
+        )}
+        <p className="text-xs text-muted-foreground">
+          {column.pin === "none"
+            ? "Pinned columns stay visible while the table scrolls sideways."
+            : "The divider and shadow are under Pinned columns, below the list."}
+        </p>
+      </TabsContent>
+    </Tabs>
   );
 }

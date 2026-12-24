@@ -3,13 +3,19 @@
 Design a [TanStack Table](https://tanstack.com/table) data table visually, then export the
 component as `data-table.tsx` or `data-table.jsx`.
 
-- **Style**: primary, table background, header background, border and header-border colors; plain / striped (odd + even colors) / bordered; sticky header; row hover (fill and/or accent bar); radius, row and header heights
-- **Footer**: pagination (rows per page, button style and shape), total text (format and style), footer background
-- **Data**: built-in samples, fetch from your API, or paste a JSON array
-- **Columns**: add, reorder, delete; pick the data key (nested keys like `address.city` too), header, alignment, sorting, pin left/right (sticky while scrolling sideways, with optional divider and shadow), font, size, weight, color
-- **Dashboard theme**: light / dark / system. Table colors follow the theme until you customize them; "Light table" / "Dark table" presets apply a full palette
+The builder has four steps, and a live preview next to them:
+
+1. **Data**: built-in samples, rows from an API, or pasted JSON
+2. **Columns**: add, reorder (drag or arrow buttons) and delete; title, data key (nested keys like `address.city` too), alignment, sorting, font, size, weight, color, and pinning left or right with an optional divider and shadow
+3. **Style**: six table themes and a primary color, then settings for the whole table, the header and the rows
+4. **Footer**: pagination (rows per page, button style and shape), row count (wording and style), background
+
+Also:
+
+- **Export**: TypeScript or JavaScript, in three steps: install command, `data-table`, and an `example-table` wired to your data
+- **Undo**: after loading data, Regenerate, Reset, deleting a column or Start over
 - **Auto-save**: everything is saved in the browser (localStorage) and restored on reload; ⋯ → Start over resets it
-- **Export**: TypeScript or JavaScript; copy or download `data-table` + an `example-table` wired to your data
+- **Light, dark or system** look for the builder. The table follows it until you pick a table theme or change a color
 
 ## Documentation
 
@@ -25,7 +31,7 @@ covers working on the project itself.
 - **TanStack Table v9**
 - **Zustand** for builder state
 - **Phosphor Icons**
-- **next-themes** for the dashboard's light/dark mode
+- **next-themes** for the builder's light/dark mode
 - **Shiki** (highlighting), **Sucrase** + **Prettier** (TSX → JSX in the browser)
 - ESLint (flat config) + Prettier (with Tailwind class sorting)
 
@@ -55,7 +61,9 @@ pnpm dev
 ```
 src/
 ├── app/                              # Next.js routes + fonts (thin — just render features)
+├── hooks/                            # Shared hooks: drag to reorder, media query, mounted
 ├── components/
+│   ├── docs/                         # Callout used in the docs page
 │   ├── data-table/                   # ⭐ The DataTable used by the live preview
 │   │   ├── data-table.tsx            #    Markup + TanStack wiring
 │   │   ├── data-table-states.tsx     #    Loading / empty states
@@ -65,20 +73,22 @@ src/
 │   │   ├── appearance.ts             #    Appearance type, CSS vars, class names per slot
 │   │   ├── table-features.ts         #    TanStack v9 features, column meta, typed column helper
 │   │   └── index.ts
-│   └── ui/                           # shadcn/ui primitives (stock)
+│   └── ui/                           # shadcn/ui primitives, restyled for the print look
 ├── features/
-│   ├── playground/                   # The builder dashboard
+│   ├── playground/                   # The builder
 │   │   ├── components/
-│   │   │   ├── controls/             #    Reusable inputs + appearance-fields (inputs bound to the store)
-│   │   │   ├── sidebar/              #    Tabs: style, data, columns (+ column-editor), footer
-│   │   │   ├── export/               #    Export dialog + highlighted code block
-│   │   │   ├── preview-panel.tsx     #    Live <DataTable />
+│   │   │   ├── controls/             #    Reusable inputs, sections + appearance-fields (inputs bound to the store)
+│   │   │   ├── sidebar/              #    Steps: data, columns (+ column-editor), style, footer
+│   │   │   ├── export/               #    Export dialog, copy button + highlighted code block
+│   │   │   ├── preview-panel.tsx     #    Toolbar + live <DataTable />
+│   │   │   ├── preview-sheet.tsx     #    Punched-hole paper behind the table
+│   │   │   ├── undo-message.tsx      #    "Deleted Email · Undo" message
 │   │   │   └── playground.tsx        #    Page layout
 │   │   ├── data/samples/             #    Built-in datasets
-│   │   ├── lib/                      #    Pure helpers: object paths, value formatting, column building
-│   │   ├── store/                    #    Zustand: appearance, data, columns (+ persist.ts for localStorage)
-│   │   ├── config.ts                 #    Presets, ranges, fonts, weights, API examples
-│   │   └── types.ts                  #    ColumnConfig, DataSource, Row
+│   │   ├── lib/                      #    Helpers: loading rows, object paths, value formatting, column building
+│   │   ├── store/                    #    Zustand: appearance, data, columns (+ persist.ts, undo.ts)
+│   │   ├── config.ts                 #    Table themes, swatches, ranges, fonts, API examples
+│   │   └── types.ts                  #    ColumnConfig, DataSource, Row, LoadError
 │   └── code-export/                  # Code generation (no React)
 │       ├── templates/                #    data-table + example-table templates (written once, in TSX)
 │       ├── infer-row-type.ts         #    Builds the `Row` type from the data
@@ -115,8 +125,9 @@ columns store ────┘
 
 1. Add the field to `TableAppearance` and `defaultAppearance` (`appearance.ts`).
 2. Expose it as a CSS var in `getAppearanceVars()` or a class in `getTableClasses()`.
-3. Add a control in `sidebar/style-panel.tsx` or `footer-panel.tsx` — usually one line, e.g.
-   `<AppearanceColorField field="headerBackground" label="Header background" />`.
+3. Add a control to the matching section in `sidebar/style-panel.tsx` or `footer-panel.tsx`,
+   usually one line, e.g. `<AppearanceColorField field="headerBackground" label="Background" />`.
+   If it's a color that themes should set, add it to `TABLE_COLOR_KEYS` and every theme in `config.ts`.
 4. If the option changes generated code (not just a class or variable), add a preset to
    `scripts/check-export.mts`, then run `pnpm check:export`.
 
@@ -124,7 +135,20 @@ columns store ────┘
 
 1. Add the field to `ColumnConfig` (`types.ts`) and its default in `createColumn()` (`lib/columns.ts`).
 2. Apply it in `toPreviewColumns()` (preview) and `renderColumn()` / `getCellClassName()` (export template).
-3. Add the input in `sidebar/column-editor.tsx`.
+3. Add the input to one of the tabs in `sidebar/column-editor.tsx`.
+
+### Making an action undoable
+
+Wrap it in `withUndo("Deleted Email", () => …)` from `store/undo.ts`. It compares the three stores
+before and after, and shows the message with the **Undo** button if anything changed.
+
+### Look of the builder
+
+Colors, paper grain, offset blocks and the focus ring are defined in `src/app/globals.css`. The
+preview sits in `.table-scope`, which puts back stock shadcn colors, so the builder's look never
+leaks into the user's table.
+
+When you rename a control, update `src/app/docs/page.mdx` too.
 
 ## Using the exported component
 

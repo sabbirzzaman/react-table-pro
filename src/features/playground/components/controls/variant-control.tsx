@@ -18,6 +18,7 @@ export function VariantControl({ value, onChange }: VariantControlProps) {
       <Label>Table type</Label>
       <ToggleGroup
         type="single"
+        variant="outline"
         value={value}
         // Radix emits "" when the active item is clicked again — ignore it.
         onValueChange={(next) => next && onChange(next as TableVariant)}
@@ -28,10 +29,10 @@ export function VariantControl({ value, onChange }: VariantControlProps) {
             key={option.value}
             value={option.value}
             title={option.description}
-            className="h-auto flex-col gap-2 rounded-lg border p-2 data-[state=on]:border-primary data-[state=on]:bg-primary/5 data-[state=on]:text-primary"
+            className="h-auto flex-col gap-2 p-2"
           >
             <VariantThumbnail variant={option.value} />
-            <span className="text-xs font-medium">{option.label}</span>
+            <span className="text-xs">{option.label}</span>
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -42,7 +43,7 @@ export function VariantControl({ value, onChange }: VariantControlProps) {
 /** Tiny drawing of each table type, built from divs. */
 function VariantThumbnail({ variant }: { variant: TableVariant }) {
   return (
-    <div className="w-full overflow-hidden rounded-sm border border-foreground/15 bg-background">
+    <div className="w-full overflow-hidden border border-foreground/40 bg-background text-foreground">
       <div className="h-2 bg-foreground/15" />
       {Array.from({ length: 4 }, (_, row) => (
         <div

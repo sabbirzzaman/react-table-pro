@@ -2,85 +2,181 @@
 
 import {
   BracketsCurlyIcon,
-  CheckCircleIcon,
   CloudArrowDownIcon,
   DatabaseIcon,
   WarningCircleIcon,
+  WarningIcon,
 } from "@phosphor-icons/react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { toggleVariants } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 
 import { API_EXAMPLES } from "../../config";
 import { SAMPLE_DATASETS, SAMPLE_DATASET_IDS } from "../../data/samples";
-import { useDataStore } from "../../store/use-data-store";
-import type { DataSource } from "../../types";
+import { areColumnsEdited } from "../../lib/columns";
+import { previewValue } from "../../lib/format-value";
+import { getSampleValue } from "../../lib/object-paths";
+import { useColumnsStore } from "../../store/use-columns-store";
+import { describeSource, useDataStore } from "../../store/use-data-store";
+import type { DataSource, LoadError } from "../../types";
 import { ControlSection } from "../controls/control-section";
+import { PanelHeader } from "./panel-header";
 
 type SourceType = DataSource["type"];
 
-const SOURCE_TABS: { value: SourceType; label: string; icon: typeof DatabaseIcon }[] = [
-  { value: "sample", label: "Sample", icon: DatabaseIcon },
-  { value: "api", label: "API", icon: CloudArrowDownIcon },
-  { value: "json", label: "JSON", icon: BracketsCurlyIcon },
+const SOURCES: {
+  value: SourceType;
+  label: string;
+  description: string;
+  icon: typeof DatabaseIcon;
+}[] = [
+  {
+    value: "sample",
+    label: "Sample",
+    description: "Ready-made rows to design with.",
+    icon: DatabaseIcon,
+  },
+  {
+    value: "api",
+    label: "From an API",
+    description: "Fetches rows from a web address. The exported example does too.",
+    icon: CloudArrowDownIcon,
+  },
+  {
+    value: "json",
+    label: "Paste JSON",
+    description: "Your own rows, copied from anywhere. They stay in this browser.",
+    icon: BracketsCurlyIcon,
+  },
 ];
 
 export function DataPanel() {
-  const source = useDataStore((state) => state.source);
-  const [sourceType, setSourceType] = useState<SourceType>(source.type);
+  const loadedType = useDataStore((state) => state.source.type);
+  // Until the user picks one, follow the loaded data: saved data arrives after the first render.
+  const [pickedType, setPickedType] = useState<SourceType | null>(null);
+  const type = pickedType ?? loadedType;
 
   return (
     <div className="flex flex-col">
-      <CurrentDataSummary />
+      <DataPanelHeader />
 
-      <ControlSection title="Load data from">
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          spacing={0}
-          value={sourceType}
-          onValueChange={(next) => next && setSourceType(next as SourceType)}
-          className="w-full"
-        >
-          {SOURCE_TABS.map(({ value, label, icon: Icon }) => (
-            <ToggleGroupItem key={value} value={value} className="flex-1">
-              <Icon data-icon="inline-start" />
-              {label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+      <ControlSection id="data/load" title="Load data" defaultOpen>
+        <div className="space-y-2">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={type}
+            onValueChange={(next) => next && setPickedType(next as SourceType)}
+            aria-label="Where the data comes from"
+            className="grid w-full grid-cols-3"
+          >
+            {SOURCES.map(({ value, label, icon: Icon }) => (
+              <ToggleGroupItem
+                key={value}
+                value={value}
+                className="h-auto flex-col gap-1.5 px-1 py-2.5"
+              >
+                <Icon className="size-5" />
+                <span className="text-xs">{label}</span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <p className="text-xs text-muted-foreground">
+            {SOURCES.find((source) => source.value === type)?.description}
+          </p>
+        </div>
 
-        {sourceType === "sample" && <SampleSourceForm />}
-        {sourceType === "api" && <ApiSourceForm />}
-        {sourceType === "json" && <JsonSourceForm />}
+        <ReplacesColumnsNote />
+
+        {type === "sample" && <SampleSourceForm />}
+        {type === "api" && <ApiSourceForm />}
+        {type === "json" && <JsonSourceForm />}
+      </ControlSection>
+
+      <ControlSection id="data/keys" title="What's loaded" defaultOpen>
+        <LoadedKeys />
       </ControlSection>
     </div>
   );
 }
 
-function CurrentDataSummary() {
+function DataPanelHeader() {
   const source = useDataStore((state) => state.source);
   const rowCount = useDataStore((state) => state.rows.length);
-  const keyCount = useDataStore((state) => state.keys.length);
 
-  const label =
-    source.type === "sample"
-      ? `${SAMPLE_DATASETS[source.datasetId].label} sample`
-      : source.type === "api"
-        ? new URL(source.url).host
-        : "Pasted JSON";
+  const label = source.type === "json" ? "Pasted JSON" : describeSource(source);
+
+  return <PanelHeader title="Data" description={`${label}, ${countLabel(rowCount, "row")}`} />;
+}
+
+const countLabel = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/** Said before the click. Louder once there are column changes to lose. */
+function ReplacesColumnsNote() {
+  const columns = useColumnsStore((state) => state.columns);
+  const rows = useDataStore((state) => state.rows);
+  const isEdited = useMemo(() => areColumnsEdited(columns, rows), [columns, rows]);
+
+  if (!isEdited) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        New data brings its own columns. Style and footer stay as they are.
+      </p>
+    );
+  }
+  return (
+    <p className="flex gap-2 border-2 bg-(--ink-yellow) px-3 py-2 text-xs text-(--step-style-foreground)">
+      <WarningIcon size={16} weight="bold" className="shrink-0" aria-hidden />
+      <span>
+        <strong className="font-semibold">You changed the columns.</strong> Loading new data
+        replaces them, including those changes.
+      </span>
+    </p>
+  );
+}
+
+const LISTED_KEYS = 8;
+
+function LoadedKeys() {
+  const source = useDataStore((state) => state.source);
+  const rows = useDataStore((state) => state.rows);
+  const keys = useDataStore((state) => state.keys);
 
   return (
-    <div className="border-b px-5 py-3">
-      <h2 className="text-sm font-semibold">Data</h2>
-      <p className="truncate text-xs text-muted-foreground">
-        {label} · {rowCount} rows · {keyCount} keys
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">
+        {countLabel(rows.length, "row")} with {countLabel(keys.length, "key")}
+        {source.type !== "sample" && source.dataPath && (
+          <>
+            , found at <code className="font-mono text-foreground">{source.dataPath}</code>
+          </>
+        )}
+        . Each key can be a column.
       </p>
+      <dl className="border-2">
+        {keys.slice(0, LISTED_KEYS).map((key) => (
+          <div
+            key={key}
+            className="flex justify-between gap-3 border-border/25 px-2.5 py-1 text-xs not-last:border-b"
+          >
+            <dt className="min-w-0 truncate font-mono">{key}</dt>
+            <dd className="max-w-1/2 shrink-0 truncate text-muted-foreground">
+              {previewValue(getSampleValue(rows, key)) || "empty"}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {keys.length > LISTED_KEYS && (
+        <p className="text-xs text-muted-foreground">
+          And {keys.length - LISTED_KEYS} more. Add them under Columns.
+        </p>
+      )}
     </div>
   );
 }
@@ -99,16 +195,16 @@ function SampleSourceForm() {
           <button
             key={id}
             type="button"
-            onClick={() => loadSample(id)}
+            // Loading it again would only throw away column changes.
+            onClick={() => !isActive && loadSample(id)}
+            aria-pressed={isActive}
             className={cn(
-              "flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-left transition-colors hover:bg-muted/60",
-              isActive && "border-primary bg-primary/5",
+              toggleVariants({ variant: "outline" }),
+              "h-auto w-full justify-between px-3 py-2.5 text-left font-normal whitespace-normal",
             )}
           >
             <span>
-              <span className={cn("block text-sm font-medium", isActive && "text-primary")}>
-                {dataset.label}
-              </span>
+              <span className="block text-sm font-semibold">{dataset.label}</span>
               <span className="block text-xs text-muted-foreground">{dataset.description}</span>
             </span>
             <span className="text-xs text-muted-foreground tabular-nums">
@@ -117,9 +213,6 @@ function SampleSourceForm() {
           </button>
         );
       })}
-      <p className="text-xs text-muted-foreground">
-        Loading data regenerates the columns from its keys.
-      </p>
     </div>
   );
 }
@@ -135,18 +228,20 @@ function ApiSourceForm() {
   const pathId = useId();
 
   const isLoading = status.state === "loading";
-  const isValidUrl = URL.canParse(url) && /^https?:/.test(url);
+  const load = (path: string) => fetchFromApi(url.trim(), path);
 
   return (
     <form
       className="space-y-4"
+      // The browser's own message bubbles don't say how to fix the address.
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (isValidUrl) fetchFromApi(url, dataPath);
+        load(dataPath);
       }}
     >
       <div className="space-y-2">
-        <Label htmlFor={urlId}>Endpoint URL</Label>
+        <Label htmlFor={urlId}>Web address</Label>
         <Input
           id={urlId}
           type="url"
@@ -157,33 +252,47 @@ function ApiSourceForm() {
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor={pathId}>Data path</Label>
+        <Label htmlFor={pathId}>Data path (optional)</Label>
         <Input
           id={pathId}
           value={dataPath}
           onChange={(event) => setDataPath(event.target.value)}
-          placeholder="Auto-detect (e.g. data.items)"
+          placeholder="data.items"
           className="font-mono"
         />
         <p className="text-xs text-muted-foreground">
-          Where the array lives in the response. Leave empty to find it automatically.
+          Where the rows are in the response. Leave it empty to find them automatically.
         </p>
       </div>
 
-      <Button type="submit" className="w-full" disabled={!isValidUrl || isLoading}>
+      <Button type="submit" className="w-full" disabled={!url.trim() || isLoading}>
         <CloudArrowDownIcon data-icon="inline-start" />
-        {isLoading ? "Fetching..." : "Fetch data"}
+        {isLoading ? "Loading..." : "Load data"}
       </Button>
 
-      {status.state === "error" && <StatusMessage tone="error">{status.message}</StatusMessage>}
-      {status.state === "success" && source.type === "api" && (
-        <StatusMessage tone="success">
-          Loaded from <code className="font-mono">{source.dataPath || "response root"}</code>.
-        </StatusMessage>
+      {status.state === "error" && (
+        <LoadErrorMessage error={status.error}>
+          {status.error.suggestedPath !== undefined && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const path = status.error.suggestedPath ?? "";
+                setDataPath(path);
+                load(path);
+              }}
+            >
+              {status.error.suggestedPath
+                ? `Use "${status.error.suggestedPath}"`
+                : "Clear the path"}
+            </Button>
+          )}
+        </LoadErrorMessage>
       )}
 
       <div className="space-y-1.5">
-        <p className="text-xs font-medium text-muted-foreground">Try an example</p>
+        <p className="text-xs font-medium text-muted-foreground">Or fill in an example</p>
         <div className="flex flex-wrap gap-1.5">
           {API_EXAMPLES.map((example) => (
             <Button
@@ -213,7 +322,7 @@ const JSON_PLACEHOLDER = `[
 function JsonSourceForm() {
   const importJson = useDataStore((state) => state.importJson);
   const [text, setText] = useState("");
-  const [result, setResult] = useState<{ tone: "error" | "success"; message: string } | null>(null);
+  const [error, setError] = useState<LoadError | null>(null);
   const id = useId();
 
   return (
@@ -221,22 +330,17 @@ function JsonSourceForm() {
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        const error = importJson(text);
-        setResult(
-          error
-            ? { tone: "error", message: error }
-            : { tone: "success", message: "Imported. Columns were generated from your data." },
-        );
+        setError(importJson(text));
       }}
     >
       <div className="space-y-2">
-        <Label htmlFor={id}>Paste an array of objects</Label>
+        <Label htmlFor={id}>Your rows</Label>
         <Textarea
           id={id}
           value={text}
           onChange={(event) => {
             setText(event.target.value);
-            setResult(null);
+            setError(null);
           }}
           placeholder={JSON_PLACEHOLDER}
           spellCheck={false}
@@ -247,29 +351,31 @@ function JsonSourceForm() {
 
       <Button type="submit" className="w-full" disabled={!text.trim()}>
         <BracketsCurlyIcon data-icon="inline-start" />
-        Import JSON
+        Load data
       </Button>
 
-      {result && <StatusMessage tone={result.tone}>{result.message}</StatusMessage>}
+      {error && <LoadErrorMessage error={error} />}
     </form>
   );
 }
 
-function StatusMessage({ tone, children }: { tone: "error" | "success"; children: ReactNode }) {
-  const Icon = tone === "error" ? WarningCircleIcon : CheckCircleIcon;
-
+/** What went wrong, how to fix it, and optionally a button that does. */
+function LoadErrorMessage({ error, children }: { error: LoadError; children?: ReactNode }) {
   return (
-    <p
-      role={tone === "error" ? "alert" : "status"}
-      className={cn(
-        "flex gap-2 rounded-md px-3 py-2 text-xs",
-        tone === "error"
-          ? "bg-destructive/10 text-destructive"
-          : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-      )}
-    >
-      <Icon size={16} className="shrink-0" />
-      <span>{children}</span>
-    </p>
+    <div role="alert" className="flex gap-2 border-2 border-destructive px-3 py-2.5 text-xs">
+      <WarningCircleIcon
+        size={16}
+        weight="bold"
+        className="shrink-0 text-destructive"
+        aria-hidden
+      />
+      <div className="min-w-0 space-y-2 wrap-break-word">
+        <p>
+          <strong className="block font-semibold text-destructive">{error.message}</strong>
+          {error.fix}
+        </p>
+        {children}
+      </div>
+    </div>
   );
 }

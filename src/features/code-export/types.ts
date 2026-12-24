@@ -12,6 +12,5 @@ export type ExportInput = {
 
 export type ExportFile = {
   name: string;
-  description: string;
   code: string;
 };

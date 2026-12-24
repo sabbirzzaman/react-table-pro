@@ -4,6 +4,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    agentUpgrade: "security",
+  },
   // Lets `app/docs/page.mdx` be a route.
   pageExtensions: ["ts", "tsx", "md", "mdx"],
   turbopack: {
@@ -24,7 +27,10 @@ const withMDX = createMDX({
       "rehype-slug",
       [
         "@shikijs/rehype",
-        { themes: { light: "github-light", dark: "github-dark" }, defaultColor: "light" },
+        {
+          themes: { light: "github-light-high-contrast", dark: "github-dark-default" },
+          defaultColor: "light",
+        },
       ],
     ],
   },
