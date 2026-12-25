@@ -1,46 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { HighlighterCore } from "shiki/core";
 
-import type { ExportLanguage } from "@/features/code-export";
-
-let highlighterPromise: Promise<HighlighterCore> | null = null;
-
-/** Loads Shiki once, with only the languages and theme we need. */
-function getHighlighter() {
-  highlighterPromise ??= Promise.all([
-    import("shiki/core"),
-    import("shiki/engine/javascript"),
-  ]).then(([{ createHighlighterCore }, { createJavaScriptRegexEngine }]) =>
-    createHighlighterCore({
-      themes: [
-        import("shiki/themes/github-light-high-contrast.mjs"),
-        import("shiki/themes/github-dark-default.mjs"),
-      ],
-      langs: [import("shiki/langs/tsx.mjs"), import("shiki/langs/jsx.mjs")],
-      engine: createJavaScriptRegexEngine(),
-    }),
-  );
-  // Forget a failed load, so the next code block tries again.
-  highlighterPromise.catch(() => (highlighterPromise = null));
-  return highlighterPromise;
-}
+import { type ExportLanguage, highlightInWorker } from "@/features/code-export";
 
 export function CodeBlock({ code, language }: { code: string; language: ExportLanguage }) {
   const [highlighted, setHighlighted] = useState<{ code: string; html: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    getHighlighter()
-      .then((highlighter) => {
-        if (cancelled) return;
-        // Both themes in one pass: light colors inline, dark ones as --shiki-dark vars.
-        const html = highlighter.codeToHtml(code, {
-          lang: language,
-          themes: { light: "github-light-high-contrast", dark: "github-dark-default" },
-        });
-        setHighlighted({ code, html });
+    highlightInWorker(code, language)
+      .then((html) => {
+        if (!cancelled) setHighlighted({ code, html });
       })
       .catch(() => {}); // Colors are optional: the plain code stays.
     return () => {

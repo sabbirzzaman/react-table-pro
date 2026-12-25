@@ -3,10 +3,14 @@ import { renderDataTable } from "./templates/data-table-template";
 import { renderExampleTable } from "./templates/example-table-template";
 import type { ExportFile, ExportInput, ExportLanguage } from "./types";
 
-/** Builds the exported files for the current builder state: the table, then the example. */
+/**
+ * Builds the exported files for the current builder state: the table, then the example.
+ * In the browser, pass `formatInWorker` as `format` to keep the page responsive.
+ */
 export async function generateFiles(
   input: ExportInput,
   language: ExportLanguage,
+  format: typeof formatCode = formatCode,
 ): Promise<ExportFile[]> {
   const files = [
     {
@@ -24,7 +28,7 @@ export async function generateFiles(
   return Promise.all(
     files.map(async ({ source, ...file }) => ({
       ...file,
-      code: await formatCode(source, language),
+      code: await format(source, language),
     })),
   );
 }

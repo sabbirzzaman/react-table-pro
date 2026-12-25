@@ -10,6 +10,9 @@ export type ExportInput = {
   source: DataSource;
 };
 
+/** Code for a worker to format or color. */
+export type CodeInput = { code: string; language: ExportLanguage };
+
 export type ExportFile = {
   name: string;
   code: string;

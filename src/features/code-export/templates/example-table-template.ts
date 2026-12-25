@@ -59,11 +59,26 @@ const needsFormatting = (column: ColumnConfig, rows: Row[]) =>
     return typeof value === "boolean" || (typeof value === "object" && value !== null);
   });
 
-function renderColumn(column: ColumnConfig, rows: Row[], id: string | null): string {
+/** The keys `path` goes through, from the first row that has it. */
+function findKeys(rows: Row[], path: string): string[] | null {
+  for (const row of rows) {
+    const keys = resolvePath(row, path);
+    if (keys) return keys;
+  }
+  return null;
+}
+
+type RenderColumnOptions = { id: string | null; isFormatted: boolean };
+
+function renderColumn(
+  column: ColumnConfig,
+  rows: Row[],
+  { id, isFormatted }: RenderColumnOptions,
+): string {
   const props: string[] = [];
 
   // TanStack reads every dot as nesting, so keys that contain one need a function and an id.
-  const keys = rows.map((row) => resolvePath(row, column.accessorKey)).find(Boolean);
+  const keys = findKeys(rows, column.accessorKey);
   const hasDottedKey = keys?.some((key) => key.includes("."));
   if (hasDottedKey) id ??= column.accessorKey;
 
@@ -71,7 +86,7 @@ function renderColumn(column: ColumnConfig, rows: Row[], id: string | null): str
   props.push(`header: ${str(column.header)}`);
   if (!column.sortable) props.push("enableSorting: false");
 
-  if (needsFormatting(column, rows)) props.push("cell: (info) => formatCell(info.getValue())");
+  if (isFormatted) props.push("cell: (info) => formatCell(info.getValue())");
 
   const meta = [
     column.align !== "left" && `className: ${str(ALIGN_CLASSES[column.align])}`,
@@ -88,7 +103,7 @@ function renderColumn(column: ColumnConfig, rows: Row[], id: string | null): str
   return `  col.accessor(${accessor}, { ${props.join(", ")} }),`;
 }
 
-function renderColumns(columns: ColumnConfig[], rows: Row[]): string {
+function renderColumns(columns: ColumnConfig[], rows: Row[], formatted: Set<ColumnConfig>): string {
   // Two columns on the same key need explicit ids.
   const seen = new Map<string, number>();
 
@@ -96,7 +111,10 @@ function renderColumns(columns: ColumnConfig[], rows: Row[]): string {
     .map((column) => {
       const count = (seen.get(column.accessorKey) ?? 0) + 1;
       seen.set(column.accessorKey, count);
-      return renderColumn(column, rows, count > 1 ? `${column.accessorKey}_${count}` : null);
+      return renderColumn(column, rows, {
+        id: count > 1 ? `${column.accessorKey}_${count}` : null,
+        isFormatted: formatted.has(column),
+      });
     })
     .join("\n");
 }
@@ -146,9 +164,9 @@ export function renderExampleTable({ columns, rows, source }: ExportInput): stri
   const hasId = rows.length > 0 && isPlainObject(rows[0]) && "id" in rows[0];
   const rowIdProp = hasId ? " getRowId={(row) => String(row.id)}" : "";
 
-  const formatCell = columns.some((column) => needsFormatting(column, rows))
-    ? FORMAT_CELL_SOURCE
-    : "";
+  // Reads every row, so do it once per column.
+  const formatted = new Set(columns.filter((column) => needsFormatting(column, rows)));
+  const formatCell = formatted.size ? FORMAT_CELL_SOURCE : "";
 
   return `"use client";
 
@@ -160,7 +178,7 @@ ${formatCell}const col = createDataTableColumnHelper<Row>();
 
 // Defined outside the component so the reference stays stable between renders.
 const columns = col.columns([
-${renderColumns(columns, rows)}
+${renderColumns(columns, rows, formatted)}
 ]);
 
 ${renderData(source, rows)}

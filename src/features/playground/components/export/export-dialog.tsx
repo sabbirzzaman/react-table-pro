@@ -19,7 +19,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { type ExportFile, type ExportLanguage, generateFiles } from "@/features/code-export";
+import {
+  type ExportFile,
+  type ExportLanguage,
+  formatInWorker,
+  generateFiles,
+  warmUpExport,
+} from "@/features/code-export";
 
 import { useAppearanceStore } from "../../store/use-appearance-store";
 import { useColumnsStore } from "../../store/use-columns-store";
@@ -45,6 +51,7 @@ export function ExportDialog() {
   // Kept here so the choices are still there when the dialog opens again.
   const [language, setLanguage] = useState<ExportLanguage>("tsx");
   const [packageManager, setPackageManager] = useState<PackageManager>("pnpm");
+  useWarmUp();
 
   return (
     <Dialog>
@@ -194,6 +201,19 @@ function ExportSteps({ language, packageManager, onPackageManagerChange }: Expor
   );
 }
 
+/** Gets the export ready while the page has nothing else to do, so it opens without a wait. */
+function useWarmUp() {
+  useEffect(() => {
+    // Safari doesn't have requestIdleCallback.
+    if (!("requestIdleCallback" in window)) {
+      const timer = setTimeout(warmUpExport, 2000);
+      return () => clearTimeout(timer);
+    }
+    const idle = requestIdleCallback(warmUpExport);
+    return () => cancelIdleCallback(idle);
+  }, []);
+}
+
 /** The exported files for the current design, and a function to try again after an error. */
 function useGeneratedFiles(language: ExportLanguage): [Generated, retry: () => void] {
   const appearance = useAppearanceStore((state) => state.appearance);
@@ -206,7 +226,7 @@ function useGeneratedFiles(language: ExportLanguage): [Generated, retry: () => v
 
   useEffect(() => {
     let cancelled = false;
-    generateFiles({ appearance, columns, rows, source }, language).then(
+    generateFiles({ appearance, columns, rows, source }, language, formatInWorker).then(
       (files) => {
         if (!cancelled) setGenerated({ state: "ready", files });
       },
