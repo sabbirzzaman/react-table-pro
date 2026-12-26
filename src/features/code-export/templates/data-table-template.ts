@@ -175,19 +175,27 @@ export function DataTable<TData extends RowData>({
 ${paginated ? renderPaginatedTable() : renderSimpleTable()}
 
   const rows = table.getRowModel().rows;
-${when(
-  pinning,
-  `
+${when(paginated, `\n  const footer = (\n    ${footer?.usage}\n  );\n`)}${when(
+    pinning,
+    `
   // Sticky offsets for columns with meta.pin; pinned columns render first/last.
   const pinLayout = getPinLayout(sortByPin(table.getAllLeafColumns(), (column) => column));
 `,
-)}
+  )}
   return (
     <div style={theme} className={cn(${str(c.wrapper)}, className)}>
       {isLoading ? (
         <DataTableLoading />
       ) : !rows.length ? (
-        <DataTableEmpty message={emptyMessage} />
+        ${
+          paginated
+            ? `<>
+          <DataTableEmpty message={emptyMessage} />
+          {/* A page past the end: keep the page buttons, so there is a way back. */}
+          {pagination && pagination.total > 0 && footer}
+        </>`
+            : "<DataTableEmpty message={emptyMessage} />"
+        }
       ) : (
         <>
           <Table className=${str(c.table)}>
@@ -242,7 +250,7 @@ ${when(
               ))}
             </TableBody>
           </Table>
-          ${footer ? footer.usage : ""}
+          ${paginated ? "{footer}" : footer ? footer.usage : ""}
         </>
       )}
     </div>
@@ -340,6 +348,8 @@ function renderPaginatedTable() {
     // Controlled sorting is optional — without it the table sorts on its own.
     state: { ...(sorting ? { sorting } : {}), pagination: paginationState },
     ...(onSortingChange ? { onSortingChange } : {}),
+    // With \`pagination\` too, rows stay in the order they arrive: your server sorts.
+    manualSorting: !!pagination && !!onSortingChange,
     onPaginationChange: (updater) => {
       const next = typeof updater === "function" ? updater(paginationState) : updater;
       if (pagination) pagination.onPageChange(next.pageIndex + 1);
@@ -401,8 +411,10 @@ function getFooterParts(appearance: TableAppearance, c: TableClasses) {
     .map((p) => `${p}={${paginated ? FOOTER_PROP_VALUES[p] : unpaginatedValues[p]}}`)
     .join(" ")} />`;
 
+  // Past the last page there is no range to show.
+  const isInRange = (text: string) => (paginated ? `{page <= pageCount && (${text})}` : text);
   const total = appearance.showTotal
-    ? `<p className=${str(c.total)}>
+    ? isInRange(`<p className=${str(c.total)}>
         ${segments
           .map((s) =>
             s.type === "text"
@@ -410,7 +422,7 @@ function getFooterParts(appearance: TableAppearance, c: TableClasses) {
               : `<span className=${str(["tabular-nums", c.totalValue].filter(Boolean).join(" "))}>${asJsxValue(expressions[s.key])}</span>`,
           )
           .join("")}
-      </p>`
+      </p>`)
     : "";
 
   const nav = paginated
@@ -419,7 +431,7 @@ function getFooterParts(appearance: TableAppearance, c: TableClasses) {
           type="button"
           className={PAGE_BUTTON_CLASS}
           disabled={page <= 1}
-          onClick={() => onPageChange(page - 1)}
+          onClick={() => onPageChange(Math.min(page - 1, pageCount))}
           aria-label="Previous page"
         >
           <CaretLeftIcon size={16} weight="bold" />

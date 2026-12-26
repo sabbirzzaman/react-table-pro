@@ -24,6 +24,8 @@ type DataStore = {
   apiStatus: RequestStatus;
   loadSample: (datasetId: SampleDatasetId) => void;
   fetchFromApi: (url: string, dataPath: string) => Promise<void>;
+  /** Whether the loaded API sends one page at a time, and where its total is. null = it doesn't. */
+  setPaging: (paging: { totalPath: string } | null) => void;
   /** Parses pasted JSON. Returns what went wrong, or null on success. */
   importJson: (text: string) => LoadError | null;
 };
@@ -38,7 +40,7 @@ const initialRows = SAMPLE_DATASETS.orders.rows;
 
 export const useDataStore = create<DataStore>()(
   persist(
-    (set) => {
+    (set, get) => {
       // Goes up with every load, so a slow API answer can't replace data loaded after it.
       let latestLoad = 0;
 
@@ -70,13 +72,23 @@ export const useDataStore = create<DataStore>()(
             return;
           }
           const hasDottedKey = result.keys.some((key) => key.includes("."));
+          // Loading the same address again keeps what was said about its pages.
+          const { source } = get();
+          const paging = source.type === "api" && source.url === url ? source.paging : undefined;
           setRows(result.rows, {
             type: "api",
             url,
             dataPath: result.path,
             ...(hasDottedKey && { dataKeys: result.keys }),
+            ...(result.totals.length > 0 && { totals: result.totals }),
+            ...(paging && { paging }),
           });
         },
+
+        setPaging: (paging) =>
+          set(({ source }) =>
+            source.type === "api" ? { source: { ...source, paging: paging ?? undefined } } : {},
+          ),
 
         importJson: (text) => {
           const result = parseRows(text);

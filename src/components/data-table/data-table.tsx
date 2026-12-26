@@ -57,7 +57,10 @@ export type DataTableProps<TData extends RowData> = {
   isLoading?: boolean;
   /** Visual settings. Missing keys fall back to `defaultAppearance`. */
   appearance?: Partial<TableAppearance>;
-  /** Controlled sorting — omit both to let the table sort on its own. */
+  /**
+   * Controlled sorting — omit both to let the table sort on its own.
+   * Together with `pagination`, rows stay in the order they arrive: the server sorts.
+   */
   sorting?: SortingState;
   onSortingChange?: OnChangeFn<SortingState>;
   /** Omit to paginate `data` on the client (when `appearance.pagination` is on). */
@@ -98,6 +101,8 @@ export function DataTable<TData extends RowData>({
     getRowId,
     state: { ...(sorting ? { sorting } : {}), pagination: paginationState },
     ...(onSortingChange ? { onSortingChange } : {}),
+    // Whoever controls the pages also sorts: sorting here would only reorder one page.
+    manualSorting: !!pagination && !!onSortingChange,
     onPaginationChange: (updater) => {
       const next = typeof updater === "function" ? updater(paginationState) : updater;
       if (pagination) pagination.onPageChange(next.pageIndex + 1);
@@ -121,12 +126,29 @@ export function DataTable<TData extends RowData>({
       pin.edge === "end" && classes.pinnedEndEdge,
     );
 
+  const footer = hasFooter(appearance) && (
+    <DataTableFooter
+      appearance={appearance}
+      classes={classes}
+      page={paginationState.pageIndex + 1}
+      pageSize={paginationState.pageSize}
+      total={table.getRowCount()}
+      onPageChange={(page) => table.setPageIndex(page - 1)}
+    />
+  );
+
   let content: ReactNode;
 
   if (isLoading) {
     content = <DataTableLoading />;
   } else if (!rows.length) {
-    content = emptyState ?? <DataTableEmpty />;
+    content = (
+      <>
+        {emptyState ?? <DataTableEmpty />}
+        {/* A page past the end: keep the page buttons, so there is a way back. */}
+        {appearance.pagination && pagination && pagination.total > 0 && footer}
+      </>
+    );
   } else {
     content = (
       <>
@@ -195,16 +217,7 @@ export function DataTable<TData extends RowData>({
           </TableBody>
         </Table>
 
-        {hasFooter(appearance) && (
-          <DataTableFooter
-            appearance={appearance}
-            classes={classes}
-            page={paginationState.pageIndex + 1}
-            pageSize={paginationState.pageSize}
-            total={table.getRowCount()}
-            onPageChange={(page) => table.setPageIndex(page - 1)}
-          />
-        )}
+        {footer}
       </>
     );
   }

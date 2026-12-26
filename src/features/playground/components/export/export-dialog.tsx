@@ -24,6 +24,7 @@ import {
   type ExportLanguage,
   formatInWorker,
   generateFiles,
+  hasPagedExample,
   warmUpExport,
 } from "@/features/code-export";
 
@@ -100,6 +101,11 @@ function ExportSteps({ language, packageManager, onPackageManagerChange }: Expor
   const [shownFile, setShownFile] = useState<"table" | "example">("table");
   const [done, setDone] = useState({ install: "", table: false, example: false });
 
+  const isPaged = hasPagedExample(
+    useAppearanceStore((state) => state.appearance),
+    useDataStore((state) => state.source),
+  );
+
   const files = generated.state === "ready" ? generated.files : [];
   const [table, example] = files;
   const shown = shownFile === "table" ? table : example;
@@ -154,6 +160,14 @@ function ExportSteps({ language, packageManager, onPackageManagerChange }: Expor
             Your columns and data. Import <Code>ExampleTable</Code> from this file and put{" "}
             <Code>{"<ExampleTable />"}</Code> on any page.
           </p>
+          {isPaged && (
+            <p className="text-xs">
+              <strong className="font-semibold">
+                Check the names in <Code>buildUrl</Code>.
+              </strong>{" "}
+              Every API has its own for the page, the page size and the sort.
+            </p>
+          )}
           <FileActions
             file={example}
             onDone={() => {

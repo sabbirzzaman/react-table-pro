@@ -1,8 +1,23 @@
 import type { LoadError, Row } from "../types";
-import { findRowsPath, getByPath, isPlainObject, isRowArray, resolvePath } from "./object-paths";
+import {
+  findRowsPath,
+  findTotals,
+  getByPath,
+  isPlainObject,
+  isRowArray,
+  resolvePath,
+} from "./object-paths";
 
 type LoadResult =
-  { rows: Row[]; path: string; /** The keys in `path`. */ keys: string[] } | { error: LoadError };
+  | {
+      rows: Row[];
+      path: string;
+      /** The keys in `path`. */
+      keys: string[];
+      /** Where the total number of rows might be, as keys. */
+      totals: string[][];
+    }
+  | { error: LoadError };
 
 const PASTE_INSTEAD = "copy a response and paste it under Paste JSON";
 
@@ -66,7 +81,12 @@ function extractRows(payload: unknown, dataPath: string): LoadResult {
   const path = dataPath || foundPath;
   const rows = path === null ? undefined : getByPath(payload, path);
   if (path !== null && isRowArray(rows)) {
-    return { rows, path, keys: resolvePath(payload, path) ?? [] };
+    return {
+      rows,
+      path,
+      keys: resolvePath(payload, path) ?? [],
+      totals: findTotals(payload, rows.length),
+    };
   }
 
   if (dataPath) {

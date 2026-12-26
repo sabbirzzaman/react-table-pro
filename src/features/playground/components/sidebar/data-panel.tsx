@@ -22,10 +22,13 @@ import { SAMPLE_DATASETS, SAMPLE_DATASET_IDS } from "../../data/samples";
 import { areColumnsEdited } from "../../lib/columns";
 import { previewValue } from "../../lib/format-value";
 import { getSampleValue } from "../../lib/object-paths";
+import { useAppearanceStore } from "../../store/use-appearance-store";
 import { useColumnsStore } from "../../store/use-columns-store";
 import { describeSource, useDataStore } from "../../store/use-data-store";
+import { openSettings } from "../../store/use-panel-store";
 import type { DataSource, LoadError } from "../../types";
 import { ControlSection } from "../controls/control-section";
+import { SwitchControl } from "../controls/switch-control";
 import { PanelHeader } from "./panel-header";
 
 type SourceType = DataSource["type"];
@@ -95,7 +98,12 @@ export function DataPanel() {
         <ReplacesColumnsNote />
 
         {type === "sample" && <SampleSourceForm />}
-        {type === "api" && <ApiSourceForm />}
+        {type === "api" && (
+          <>
+            <ApiSourceForm />
+            <ApiPagingFields />
+          </>
+        )}
         {type === "json" && <JsonSourceForm />}
       </ControlSection>
 
@@ -311,6 +319,88 @@ function ApiSourceForm() {
         </div>
       </div>
     </form>
+  );
+}
+
+/** About the API that is loaded now, so it changes the exported example without loading again. */
+function ApiPagingFields() {
+  const source = useDataStore((state) => state.source);
+  const rowCount = useDataStore((state) => state.rows.length);
+  const setPaging = useDataStore((state) => state.setPaging);
+  const hasPages = useAppearanceStore((state) => state.appearance.pagination);
+  const totalId = useId();
+
+  if (source.type !== "api") return null;
+  const { paging, totals = [] } = source;
+  const totalPaths = totals.map((keys) => keys.join("."));
+
+  return (
+    <div className="space-y-4 border-t-2 pt-5">
+      <SwitchControl
+        label="The API sends one page at a time"
+        description={`The exported example then asks ${describeSource(source)} for each page and each sort.`}
+        checked={!!paging}
+        onChange={(isPaged) => setPaging(isPaged ? { totalPath: totalPaths[0] ?? "" } : null)}
+      />
+
+      {paging && !hasPages && (
+        <div className="space-y-2 border-2 bg-(--ink-yellow) px-3 py-2.5 text-xs text-(--step-style-foreground)">
+          <p>
+            <strong className="font-semibold">Pages are off in the footer.</strong> Until you turn
+            them on, the exported example loads everything at once.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="text-foreground"
+            onClick={() => openSettings("footer/pagination", { focus: true })}
+          >
+            Open Pagination
+          </Button>
+        </div>
+      )}
+
+      {paging && hasPages && (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor={totalId}>Path to the total</Label>
+            <Input
+              id={totalId}
+              value={paging.totalPath}
+              onChange={(event) => setPaging({ totalPath: event.target.value.trim() })}
+              placeholder="meta.total"
+              className="font-mono"
+            />
+            {totalPaths.some((path) => path !== paging.totalPath) && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                Found in the response:
+                {totalPaths.map((path) => (
+                  <Button
+                    key={path}
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="font-mono"
+                    onClick={() => setPaging({ totalPath: path })}
+                  >
+                    {path}
+                  </Button>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Where the response says how many rows there are on all pages together. Leave it empty
+              if the API sends an <code className="font-mono">X-Total-Count</code> header.
+            </p>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            The preview only pages through the {countLabel(rowCount, "loaded row")}. It doesn&apos;t
+            ask the API for more.
+          </p>
+        </>
+      )}
+    </div>
   );
 }
 

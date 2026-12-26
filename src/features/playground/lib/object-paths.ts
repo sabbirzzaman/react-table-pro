@@ -63,6 +63,32 @@ export function findRowsPath(value: unknown, maxDepth = 3): string | null {
   return null;
 }
 
+/**
+ * Numbers in an API response that could be the total number of rows, best guess first,
+ * e.g. [["meta", "total"]]. Page counts and numbers below `rowCount` can't be it.
+ */
+export function findTotals(response: unknown, rowCount: number, maxDepth = 3): string[][] {
+  const found: string[][] = [];
+
+  const walk = (value: unknown, keys: string[]) => {
+    if (!isPlainObject(value) || keys.length === maxDepth) return;
+    for (const [key, child] of Object.entries(value)) {
+      const looksRight = /total|count/i.test(key) && !/page/i.test(key);
+      if (looksRight && Number.isInteger(child) && (child as number) >= rowCount) {
+        found.push([...keys, key]);
+      }
+      walk(child, [...keys, key]);
+    }
+  };
+  walk(response, []);
+
+  const rank = (keys: string[]) => {
+    const name = keys[keys.length - 1].toLowerCase();
+    return name === "total" ? 0 : name.includes("total") ? 1 : 2;
+  };
+  return found.sort((a, b) => rank(a) - rank(b));
+}
+
 /** First non-empty value at `path` across the rows — used for type hints and previews. */
 export function getSampleValue(rows: Row[], path: string): unknown {
   for (const row of rows) {

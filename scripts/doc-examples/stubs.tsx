@@ -2,6 +2,7 @@
  * Stand-ins for app-specific modules imported by the docs' migration example, so
  * `pnpm check:export` can type-check that example against a real exported DataTable.
  */
+import type { SortingState } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 
 export function Tabbar({ children }: { children: ReactNode }) {
@@ -28,12 +29,12 @@ export function Badge({
   return <span data-variant={variant}>{children}</span>;
 }
 
-export function usePatientList(): {
+export function usePatientList(query: { page: number; sorting: SortingState }): {
   data?: never[];
-  meta?: { currentPage: number; perPage: number; total: number };
+  meta?: { perPage: number; total: number };
   isLoading: boolean;
 } {
-  return { isLoading: false };
+  return { isLoading: !query.page };
 }
 
 export const imageURL = (path: string) => path;

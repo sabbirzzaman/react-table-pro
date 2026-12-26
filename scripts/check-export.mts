@@ -79,6 +79,7 @@ for (const [index, datasetId] of SAMPLE_DATASET_IDS.entries()) {
 }
 
 await writeDottedKeys();
+await writePagedApi();
 await writeDocsExample();
 
 console.log(`Generated export fixtures in ${OUT_DIR}`);
@@ -112,6 +113,39 @@ async function writeDottedKeys() {
           `${dir}/${file.name}`,
           file.code.replace('"@/components/data-table"', '"./data-table"'),
         );
+      }
+    }
+  }
+}
+
+/** An API that sends one page at a time, with the total in the response and in a header. */
+async function writePagedApi() {
+  const rows = SAMPLE_DATASETS.users.rows;
+  const columns = createColumnsFromRows(rows);
+  const api = { type: "api", url: "https://example.com/api", dataPath: "items" } as const;
+
+  const sources: Record<string, DataSource> = {
+    path: { ...api, paging: { totalPath: "meta.total" } },
+    "dotted-path": {
+      ...api,
+      totals: [["meta", "rows.total"]],
+      paging: { totalPath: "meta.rows.total" },
+    },
+    header: { ...api, dataPath: "", paging: { totalPath: "" } },
+  };
+
+  for (const [name, source] of Object.entries(sources)) {
+    for (const pagination of [true, false]) {
+      for (const language of ["tsx", "jsx"] as const) {
+        const dir = `${OUT_DIR}/paged-api-${name}${pagination ? "" : "-pages-off"}-${language}`;
+        mkdirSync(dir, { recursive: true });
+        const appearance = { ...defaultAppearance, pagination };
+        for (const file of await generateFiles({ appearance, columns, rows, source }, language)) {
+          writeFileSync(
+            `${dir}/${file.name}`,
+            file.code.replace('"@/components/data-table"', '"./data-table"'),
+          );
+        }
       }
     }
   }

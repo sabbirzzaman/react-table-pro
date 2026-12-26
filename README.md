@@ -96,6 +96,7 @@ src/
 │   └── code-export/                  # Code generation (no React)
 │       ├── templates/                #    data-table + example-table templates (written once, in TSX)
 │       ├── infer-row-type.ts         #    Builds the `Row` type from the data
+│       ├── paged-example.ts          #    Whether the example asks the API page by page
 │       ├── format-code.ts            #    Prettier + Sucrase (TSX → JSX)
 │       └── generate-files.ts
 └── lib/
@@ -173,11 +174,16 @@ const columns = col.columns([
 // Pinned columns: sticky on the left ("start") or right ("end") with a fixed width.
 col.accessor("id", { header: "ID", meta: { pin: "start", width: 140 } });
 
-// Server-side: `data` is the current page; the table renders the footer from `total`.
+// Server-side: `data` is the current page, already sorted by your API. The footer uses `total`.
 <DataTable
   data={response.items}
   columns={columns}
   isLoading={isLoading}
+  sorting={sorting}
+  onSortingChange={(updater) => {
+    setSorting(updater);
+    setPage(1);
+  }}
   pagination={{ page, pageSize: 10, total: response.total, onPageChange: setPage }}
 />;
 ```

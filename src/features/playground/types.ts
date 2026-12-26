@@ -44,6 +44,10 @@ export type DataSource =
       dataPath: string;
       /** The keys in `dataPath`, set when one of them contains a dot itself. */
       dataKeys?: string[];
+      /** Numbers in the response that look like the total, best guess first, as keys. */
+      totals?: string[][];
+      /** Set when the API sends one page at a time. An empty path means the X-Total-Count header. */
+      paging?: { totalPath: string };
     }
   | { type: "json"; dataPath: string };
 

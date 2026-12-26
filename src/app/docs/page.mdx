@@ -105,6 +105,16 @@ The preview and the exported example both use the data you load here. Choose whe
 | From an API | Enter the **Web address**, then click the **Load data** button. **Data path** is where the rows are in the response, e.g. `data.items`. Leave it empty and the builder finds the first list of objects for you. The request comes from your browser, so the API must allow requests from other sites (CORS). The exported example fetches the same address in a `useEffect`. |
 | Paste JSON  | Paste a list of objects, or an object that contains one, into **Your rows**, then click the **Load data** button.                                                                                                                                                                                                                                                            |
 
+#### APIs that send one page at a time
+
+Once an API is loaded, you can turn on **The API sends one page at a time**. The exported example then asks the API again for every page and every sort, instead of loading everything once.
+
+- **Path to the total** is where the response says how many rows there are on all pages together, e.g. `meta.total`. The builder suggests a place when it finds one. Leave it empty if the API sends an `X-Total-Count` header instead.
+- It needs page buttons, so keep **Split rows into pages** on in step 4. **Rows per page** is the page size the example asks for.
+- The preview doesn't change: it pages through the rows you loaded and doesn't ask the API for more.
+
+After exporting, check `buildUrl` in `example-table`. See [Server-side](#server-side).
+
 **What's loaded** lists the keys that were found, each with a sample value. Any of them can be a column.
 
 New data replaces the columns, including changes you made to them. Style and footer stay as they are. Up to 8 columns are created; add the rest under **Columns**.
@@ -241,7 +251,7 @@ export function UsersTable({ users, isLoading }: { users?: User[]; isLoading: bo
 | `data`                        | `TData[] \| undefined`                    | The rows. `undefined` is fine while loading.                                                                                                                   |
 | `columns`                     | `DataTableColumnDef<TData>[]`             | Column definitions, usually built with `createDataTableColumnHelper`. Keep them outside the component or memoized (see [Defining columns](#defining-columns)). |
 | `isLoading`                   | `boolean`                                 | Shows the loading state instead of rows.                                                                                                                       |
-| `sorting` / `onSortingChange` | `SortingState` / setter                   | Optional controlled sorting. Leave both out and the table sorts on its own.                                                                                    |
+| `sorting` / `onSortingChange` | `SortingState` / setter                   | Optional controlled sorting. Leave both out and the table sorts on its own. With `pagination` too, your server does the sorting (see [Sorting](#sorting)).     |
 | `pagination`                  | `{ page, pageSize, total, onPageChange }` | **Server-side** pagination (`page` is 1-based). Leave it out for client-side pagination. Only present when the export has pagination on.                       |
 | `getRowId`                    | `(row, index) => string`                  | A stable id per row, recommended when rows have an id.                                                                                                         |
 | `onRowClick`                  | `(row) => void`                           | Makes rows clickable (adds a pointer cursor).                                                                                                                  |
@@ -311,9 +321,15 @@ const [sorting, setSorting] = useState<SortingState>([]);
 <DataTable data={data} columns={columns} sorting={sorting} onSortingChange={setSorting} />;
 ```
 
-<Callout type="info">
-Sorting happens **in the browser, on the rows you pass in**. With server-side pagination, that means only the current page is sorted. To sort on the server, send `sorting` to your API and add `manualSorting: true` to the `useTable({ ... })` call in `data-table.tsx`, so the table trusts the order your API returns.
-</Callout>
+Who does the sorting depends on the props you pass:
+
+| Props                              | Who sorts                                                                 |
+| ---------------------------------- | ------------------------------------------------------------------------- |
+| No `pagination`                    | The table, in the browser, across all the rows you pass in.               |
+| `pagination` and `onSortingChange` | Your server. The table shows the rows in the order they arrive.           |
+| `pagination` only                  | The table, but it only has the current page, so only that page is sorted. |
+
+[Server-side](#server-side) pagination has an example with both. If your API can't sort, turn sorting off for the columns with `enableSorting: false`.
 
 ## Pagination
 
@@ -327,21 +343,42 @@ Pass all the rows and leave out the `pagination` prop. The table splits them int
 
 ### Server-side
 
-Pass only the current page, plus the total, and handle page changes yourself (fetch the new page, or update the URL):
+If you loaded your data from an API, the builder can write this for you: turn on **The API sends one page at a time** in [Step 1](#step-1-data). The exported `example-table` then loads each page, ignores answers that arrive too late, and shows a **Try again** button when a request fails. Every API has its own parameter names, so change the ones in `buildUrl` to match yours:
+
+```tsx
+url.searchParams.set("page", String(page)); // the first page is 1
+url.searchParams.set("limit", String(PAGE_SIZE));
+```
+
+Some APIs count rows to skip instead of pages. For those, send `String((page - 1) * PAGE_SIZE)`.
+
+To write it yourself, pass only the current page, plus the total, and send the page and the sorting to your API:
 
 ```tsx
 const [page, setPage] = useState(1);
-const { data, total, isLoading } = useOrders({ page, pageSize: 10 });
+const [sorting, setSorting] = useState<SortingState>([]);
+
+// Your own hook. `sorting` looks like [{ id: "amount", desc: true }].
+const { data, total, isLoading } = useOrders({ page, pageSize: 10, sorting });
 
 <DataTable
   data={data}
   columns={columns}
   isLoading={isLoading}
+  sorting={sorting}
+  onSortingChange={(updater) => {
+    setSorting(updater);
+    setPage(1); // a new order starts at the first page
+  }}
   pagination={{ page, pageSize: 10, total, onPageChange: setPage }}
 />;
 ```
 
+Going back to page 1 after a new sort is up to you, as shown above. The table doesn't do it for you when your server controls the pages.
+
 The footer's row count and page buttons are then based on `total`. Your old `{ total, page, limit }` maps to `{ total, page, pageSize: limit, onPageChange }`.
+
+If a page has no rows but `total` is above 0, for example because someone opens an old link to page 99, the page buttons stay under the empty message, so there is a way back.
 
 ## Pinned columns
 
@@ -370,7 +407,7 @@ If your existing table looks like the one below (`structure`, `setSorting`, and 
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `import DataTable from "@/components/common/data-table"`        | `import { DataTable, createDataTableColumnHelper } from "@/components/data-table"`             |
 | `structure={[...]}` (inline)                                    | `columns={columns}`, with `columns` defined outside the component using the helper             |
-| `setSorting={setSorting}`                                       | `onSortingChange={setSorting}`                                                                 |
+| `setSorting={setSorting}`                                       | `onSortingChange={...}`. With `pagination`, your API now does the sorting                      |
 | `pagination={{ total, page, limit }}` + router inside the table | `pagination={{ total, page, pageSize, onPageChange }}`, and you choose what a page change does |
 | `id: "user.firstName"` + custom `cell`                          | `col.accessor((row) => ..., { id: "name", cell })`, which stays sortable                       |
 | `id: "avatar"` / `id: "actions"`                                | `col.display({ id, header: "", cell })`                                                        |
@@ -382,7 +419,7 @@ Here's a full patients page rewritten for the new component:
 ```tsx
 "use client";
 
-import type { SortingState } from "@tanstack/react-table";
+import type { OnChangeFn, SortingState } from "@tanstack/react-table";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -484,13 +521,21 @@ export default function Patients() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [sorting, setSorting] = useState<SortingState>([]);
-  const { data, meta, isLoading } = usePatientList();
+  const page = Number(searchParams.get("page") ?? 1);
+  // The API gets both, so it returns the right page in the right order.
+  const { data, meta, isLoading } = usePatientList({ page, sorting });
 
   // The table no longer knows about the router — you decide what a page change does.
   const goToPage = (page: number) => {
     const params = new URLSearchParams(searchParams);
     params.set("page", String(page));
     router.push(`${pathname}?${params}`);
+  };
+
+  // A new order starts at the first page.
+  const changeSorting: OnChangeFn<SortingState> = (updater) => {
+    setSorting(updater);
+    goToPage(1);
   };
 
   return (
@@ -506,10 +551,10 @@ export default function Patients() {
           columns={columns}
           isLoading={isLoading}
           sorting={sorting}
-          onSortingChange={setSorting}
+          onSortingChange={changeSorting}
           getRowId={(patient) => String(patient.id)}
           pagination={{
-            page: meta?.currentPage ?? 1,
+            page,
             pageSize: meta?.perPage ?? 10,
             total: meta?.total ?? 0,
             onPageChange: goToPage,
@@ -572,17 +617,20 @@ const theme = {
 
 ## Troubleshooting
 
-| Problem                                      | Fix                                                                                                                                                        |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Cannot find module '@/components/ui/table'` | Run `npx shadcn@latest add table`.                                                                                                                         |
-| `Cannot find module '@/lib/utils'`           | Run `npx shadcn@latest init`, or create the file with a `cn()` helper (`clsx` + `tailwind-merge`).                                                         |
-| No styles, or colors and sizes ignored       | The project needs **Tailwind v4**, and Tailwind must scan the folder where you saved `data-table.tsx`.                                                     |
-| `useTable` is not exported                   | You're on TanStack Table v8. Install v9 (see [Prerequisites](#prerequisites)).                                                                             |
-| The table re-renders or resets constantly    | `columns` (or the `data` fallback) is a new array on every render. Move `columns` outside the component or wrap it in `useMemo`.                           |
-| Sorting only sorts the current page          | Expected with server-side pagination. See [Sorting](#sorting) for server sorting.                                                                          |
-| Pinned column doesn't stick                  | The table must be wider than its container (it only sticks while scrolling sideways), and the export must include pinning (pin a column before exporting). |
-| API fetch fails in the builder               | The API blocks cross-origin browser requests (CORS). Copy a response and use **Paste JSON** in the **Data** step instead.                                  |
-| A Google font doesn't show up                | Load it in your app (e.g. `next/font/google`). The exported example lists the fonts it uses.                                                               |
+| Problem                                                  | Fix                                                                                                                                                        |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cannot find module '@/components/ui/table'`             | Run `npx shadcn@latest add table`.                                                                                                                         |
+| `Cannot find module '@/lib/utils'`                       | Run `npx shadcn@latest init`, or create the file with a `cn()` helper (`clsx` + `tailwind-merge`).                                                         |
+| No styles, or colors and sizes ignored                   | The project needs **Tailwind v4**, and Tailwind must scan the folder where you saved `data-table.tsx`.                                                     |
+| `useTable` is not exported                               | You're on TanStack Table v8. Install v9 (see [Prerequisites](#prerequisites)).                                                                             |
+| The table re-renders or resets constantly                | `columns` (or the `data` fallback) is a new array on every render. Move `columns` outside the component or wrap it in `useMemo`.                           |
+| Sorting only sorts the current page                      | With server-side pagination, pass `sorting` and `onSortingChange` too, and sort in your API. See [Sorting](#sorting).                                      |
+| Clicking a title doesn't sort the rows                   | With `pagination` and `onSortingChange`, your API has to sort. Check that `sorting` is sent with the request.                                              |
+| The exported example shows "The data couldn't be loaded" | The browser console has the reason: an error status from the API, a wrong address or a CORS block.                                                         |
+| Every page shows the same rows                           | The API doesn't know the parameter names. Change them in `buildUrl` in `example-table`.                                                                    |
+| Pinned column doesn't stick                              | The table must be wider than its container (it only sticks while scrolling sideways), and the export must include pinning (pin a column before exporting). |
+| API fetch fails in the builder                           | The API blocks cross-origin browser requests (CORS). Copy a response and use **Paste JSON** in the **Data** step instead.                                  |
+| A Google font doesn't show up                            | Load it in your app (e.g. `next/font/google`). The exported example lists the fonts it uses.                                                               |
 
 ## Working on React Table Pro
 

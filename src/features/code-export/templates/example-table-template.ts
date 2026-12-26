@@ -9,7 +9,10 @@ import { getByPath, isPlainObject, resolvePath } from "@/features/playground/lib
 import type { ColumnConfig, DataSource, Row } from "@/features/playground/types";
 
 import { inferRowType } from "../infer-row-type";
+import { type PagedSource, hasPagedExample } from "../paged-example";
 import type { ExportInput } from "../types";
+
+type ApiSource = Extract<DataSource, { type: "api" }>;
 
 /** Inline data is capped so the exported file stays readable. */
 const INLINE_ROW_LIMIT = 50;
@@ -103,7 +106,23 @@ function renderColumn(
   return `  col.accessor(${accessor}, { ${props.join(", ")} }),`;
 }
 
-function renderColumns(columns: ColumnConfig[], rows: Row[], formatted: Set<ColumnConfig>): string {
+/** Only what TanStack wouldn't come up with itself: it turns "address.city" into "address_city". */
+function getColumnId(key: string, count: number, isPaged: boolean): string | null {
+  if (count > 1) return `${key}_${count}`;
+  return isPaged && key.includes(".") ? key : null;
+}
+
+type RenderColumnsOptions = {
+  formatted: Set<ColumnConfig>;
+  /** The ids are sent to the API to sort by, so they have to be the data keys. */
+  isPaged: boolean;
+};
+
+function renderColumns(
+  columns: ColumnConfig[],
+  rows: Row[],
+  { formatted, isPaged }: RenderColumnsOptions,
+): string {
   // Two columns on the same key need explicit ids.
   const seen = new Map<string, number>();
 
@@ -112,7 +131,7 @@ function renderColumns(columns: ColumnConfig[], rows: Row[], formatted: Set<Colu
       const count = (seen.get(column.accessorKey) ?? 0) + 1;
       seen.set(column.accessorKey, count);
       return renderColumn(column, rows, {
-        id: count > 1 ? `${column.accessorKey}_${count}` : null,
+        id: getColumnId(column.accessorKey, count, isPaged),
         isFormatted: formatted.has(column),
       });
     })
@@ -130,6 +149,14 @@ function renderData(source: DataSource, rows: Row[]): string {
   return `${note}const data: Row[] = ${JSON.stringify(inline, null, 2)};`;
 }
 
+/** Stops on an error status. Without it, an error answer would look like "No data found". */
+const READ_RESPONSE = `if (!response.ok) throw new Error(\`The API answered with status \${response.status}\`);
+        return response.json();`;
+
+function getDataKeys(source: ApiSource) {
+  return source.dataKeys ?? source.dataPath.split(".").filter(Boolean);
+}
+
 function renderComponent(source: DataSource, rowIdProp: string): string {
   if (source.type !== "api") {
     return `export function ExampleTable() {
@@ -137,26 +164,143 @@ function renderComponent(source: DataSource, rowIdProp: string): string {
 }`;
   }
 
-  const dataKeys = source.dataKeys ?? source.dataPath.split(".").filter(Boolean);
-
   return `export function ExampleTable() {
   const [data, setData] = useState<Row[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasFailed, setHasFailed] = useState(false);
 
   useEffect(() => {
     fetch(API_URL)
-      .then((response) => response.json())
-      .then((json) => setData(${renderAccess("json", dataKeys)}))
-      .catch((error) => console.error("Failed to load table data", error))
+      .then((response) => {
+        ${READ_RESPONSE}
+      })
+      .then((json) => setData(${renderAccess("json", getDataKeys(source))}))
+      .catch((error) => {
+        console.error("Failed to load table data", error);
+        setHasFailed(true);
+      })
       .finally(() => setIsLoading(false));
   }, []);
 
-  return <DataTable data={data} columns={columns} isLoading={isLoading}${rowIdProp} />;
+  return (
+    <DataTable
+      data={data}
+      columns={columns}
+      isLoading={isLoading}
+      emptyMessage={hasFailed ? "The data couldn't be loaded" : undefined}${rowIdProp}
+    />
+  );
+}`;
+}
+
+/** The request side of an example that asks for one page at a time. */
+function renderBuildUrl(pageSize: number): string {
+  return `const PAGE_SIZE = ${pageSize};
+
+/**
+ * The address of one page, in the order the user picked.
+ * Every API has its own names for these parameters: change them to match yours.
+ */
+function buildUrl(page: number, sorting: SortingState) {
+  const url = new URL(API_URL);
+  url.searchParams.set("page", String(page)); // the first page is 1
+  url.searchParams.set("limit", String(PAGE_SIZE));
+
+  // Shift + click sorts by more than one column. This sends the first.
+  const [sort] = sorting;
+  if (sort) {
+    url.searchParams.set("sort", sort.id);
+    url.searchParams.set("order", sort.desc ? "desc" : "asc");
+  }
+  return url.toString();
+}`;
+}
+
+function renderPagedComponent(source: PagedSource, rowIdProp: string): string {
+  const { totalPath } = source.paging;
+  const totalKeys =
+    source.totals?.find((keys) => keys.join(".") === totalPath) ??
+    totalPath.split(".").filter(Boolean);
+  const rows = renderAccess("json", getDataKeys(source));
+
+  const read = totalKeys.length
+    ? `.then((response) => {
+        ${READ_RESPONSE}
+      })
+      .then((json) =>
+        setAnswer({ request, rows: ${rows}, total: ${renderAccess("json", totalKeys)}, hasFailed: false }),
+      )`
+    : `.then(async (response) => {
+        if (!response.ok) throw new Error(\`The API answered with status \${response.status}\`);
+        const json = await response.json();
+        // An API on another domain has to list this header in Access-Control-Expose-Headers.
+        const total = Number(response.headers.get("X-Total-Count"));
+        setAnswer({ request, rows: ${rows}, total, hasFailed: false });
+      })`;
+
+  return `type PageRequest = { page: number; sorting: SortingState };
+type PageAnswer = { request: PageRequest; rows: Row[]; total: number; hasFailed: boolean };
+
+export function ExampleTable() {
+  const [request, setRequest] = useState<PageRequest>({ page: 1, sorting: [] });
+  const [answer, setAnswer] = useState<PageAnswer | null>(null);
+
+  useEffect(() => {
+    // A new request cancels the one before it, so a slow page 2 can't replace page 3.
+    const controller = new AbortController();
+
+    fetch(buildUrl(request.page, request.sorting), { signal: controller.signal })
+      ${read}
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error("Failed to load table data", error);
+        // Keeps the total, so the page buttons stay.
+        setAnswer((last) => ({ request, rows: [], total: last?.total ?? 0, hasFailed: true }));
+      });
+
+    return () => controller.abort();
+  }, [request]);
+
+  // The old rows stay, faded, until the new ones are here.
+  const isUpdating = answer !== null && answer.request !== request;
+
+  return (
+    <DataTable
+      data={answer?.rows}
+      columns={columns}
+      isLoading={!answer}
+      className={isUpdating ? "opacity-60" : undefined}
+      emptyMessage={
+        answer?.hasFailed ? (
+          <span role="alert">
+            The data couldn&apos;t be loaded.{" "}
+            <button type="button" className="underline" onClick={() => setRequest({ ...request })}>
+              Try again
+            </button>
+          </span>
+        ) : undefined
+      }${rowIdProp}
+      sorting={request.sorting}
+      onSortingChange={(updater) =>
+        // A new order starts at the first page.
+        setRequest({
+          page: 1,
+          sorting: typeof updater === "function" ? updater(request.sorting) : updater,
+        })
+      }
+      pagination={{
+        page: request.page,
+        pageSize: PAGE_SIZE,
+        total: answer?.total ?? 0,
+        onPageChange: (page) => setRequest({ ...request, page }),
+      }}
+    />
+  );
 }`;
 }
 
 /** Source of the exported `example-table.tsx`: row type, columns, data and usage. */
-export function renderExampleTable({ columns, rows, source }: ExportInput): string {
+export function renderExampleTable({ appearance, columns, rows, source }: ExportInput): string {
   const googleFonts = [
     ...new Set(columns.map((column) => getFontOption(column.fontFamily).googleFont)),
   ].filter(Boolean);
@@ -168,9 +312,11 @@ export function renderExampleTable({ columns, rows, source }: ExportInput): stri
   const formatted = new Set(columns.filter((column) => needsFormatting(column, rows)));
   const formatCell = formatted.size ? FORMAT_CELL_SOURCE : "";
 
+  const isPaged = hasPagedExample(appearance, source);
+
   return `"use client";
 
-${googleFonts.length ? `// Fonts used: ${googleFonts.join(", ")} — load them in your app (next/font or Google Fonts).\n\n` : ""}${source.type === "api" ? 'import { useEffect, useState } from "react";\n\n' : ""}import { DataTable, createDataTableColumnHelper } from "@/components/data-table";
+${googleFonts.length ? `// Fonts used: ${googleFonts.join(", ")} — load them in your app (next/font or Google Fonts).\n\n` : ""}${isPaged ? 'import type { SortingState } from "@tanstack/react-table";\n' : ""}${source.type === "api" ? 'import { useEffect, useState } from "react";\n\n' : ""}import { DataTable, createDataTableColumnHelper } from "@/components/data-table";
 
 type Row = ${inferRowType(rows)};
 
@@ -178,11 +324,14 @@ ${formatCell}const col = createDataTableColumnHelper<Row>();
 
 // Defined outside the component so the reference stays stable between renders.
 const columns = col.columns([
-${renderColumns(columns, rows, formatted)}
+${renderColumns(columns, rows, { formatted, isPaged })}
 ]);
 
 ${renderData(source, rows)}
-
-${renderComponent(source, rowIdProp)}
+${
+  isPaged
+    ? `${renderBuildUrl(appearance.pageSize)}\n\n${renderPagedComponent(source, rowIdProp)}`
+    : `\n${renderComponent(source, rowIdProp)}`
+}
 `;
 }

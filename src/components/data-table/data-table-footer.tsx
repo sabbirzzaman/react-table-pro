@@ -30,7 +30,8 @@ export function DataTableFooter({
 
   return (
     <div className={classes.footer}>
-      {appearance.showTotal && (
+      {/* Past the last page there is no range to show. */}
+      {appearance.showTotal && values.page <= values.pageCount && (
         <p className={classes.total}>
           {splitTotalTemplate(TOTAL_FORMATS[appearance.totalFormat].template).map((segment, i) =>
             segment.type === "text" ? (
@@ -50,7 +51,7 @@ export function DataTableFooter({
             type="button"
             className={classes.pageButton}
             disabled={page <= 1}
-            onClick={() => onPageChange(page - 1)}
+            onClick={() => onPageChange(Math.min(page - 1, values.pageCount))}
             aria-label="Previous page"
           >
             <CaretLeftIcon size={16} weight="bold" />
