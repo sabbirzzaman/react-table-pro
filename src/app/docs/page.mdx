@@ -309,6 +309,29 @@ const columns = col.columns([
 - Columns with an accessor are sortable by default; display columns aren't. Turn sorting off with `enableSorting: false`.
 - In a `cell` function, call `info.getValue()` and `info.row.original` on the `info` object instead of destructuring `getValue`.
 
+### How typing works
+
+In a TypeScript export, `example-table` starts with a `Row` type. It's worked out from **all the rows you loaded**, and the columns are checked against it:
+
+- A misspelled data key is an error.
+- `info.getValue()` has the type of the value: `number` for an amount, or `string | undefined` for `address.city` when `address` can be `null`.
+
+| In your data                                      | In the type                                                                    |
+| ------------------------------------------------- | ------------------------------------------------------------------------------ |
+| A key that some rows don't have                   | Optional: `late?: boolean`                                                     |
+| Different kinds of values                         | All of them: `amount: number \| string`                                        |
+| A key that is always `null`                       | `unknown`, with a comment. Fill in the real type, as the data doesn't show it. |
+| An object with many different keys, such as dates | `Record<string, number>`                                                       |
+
+The type describes the rows you loaded. It can't promise what your API sends later. The example only checks that the API sends a list, and shows an error if it doesn't. To check every row, use a schema library such as [Zod](https://zod.dev), and take the type from the schema:
+
+```tsx
+const rowSchema = z.object({ id: z.number(), name: z.string() });
+type Row = z.infer<typeof rowSchema>;
+
+const rows = z.array(rowSchema).parse(json.items); // throws if a row is different
+```
+
 ### Column `meta`
 
 | Field           | Applies to                | Example                                              |

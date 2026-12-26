@@ -162,6 +162,41 @@ const URL_STATE_HOOK = `  // The view comes from the link, and every change goes
   const { tableProps } = useTableUrlState({ columns });
 `;
 
+function getTotalKeys({ paging, totals }: PagedSource) {
+  return (
+    totals?.find((keys) => keys.join(".") === paging.totalPath) ??
+    paging.totalPath.split(".").filter(Boolean)
+  );
+}
+
+/** The type of what the API sends, as far as the example reads it. */
+function renderResponseType(source: ApiSource, isPaged: boolean): string {
+  type Reads = { keys: string[]; type: string }[];
+
+  const render = (reads: Reads): string => {
+    const own = reads.filter(({ keys }) => !keys.length).map(({ type }) => type);
+    const names = [...new Set(reads.flatMap(({ keys }) => keys.slice(0, 1)))];
+    const fields = names.map((name) => {
+      const inside = reads.filter(({ keys }) => keys[0] === name);
+      return `${str(name)}: ${render(inside.map(({ keys, type }) => ({ keys: keys.slice(1), type })))};`;
+    });
+    return [...own, ...(fields.length ? [`{ ${fields.join(" ")} }`] : [])].join(" & ");
+  };
+
+  const reads: Reads = [{ keys: getDataKeys(source), type: "Row[]" }];
+  if (isPaged) {
+    const keys = getTotalKeys(source as PagedSource);
+    if (keys.length) reads.push({ keys, type: "number" });
+  }
+  return `type ApiResponse = ${render(reads)};\n`;
+}
+
+/** Types only describe the answer. This stops on a different one, which would break the table. */
+const renderReadRows = (
+  source: ApiSource,
+) => `const rows = ${renderAccess("json", getDataKeys(source))};
+        if (!Array.isArray(rows)) throw new Error("The API didn't send a list of rows");`;
+
 function renderComponent(source: DataSource, rowIdProp: string, urlState: boolean): string {
   const tableProps = urlState ? " {...tableProps}" : "";
   const hook = urlState ? `${URL_STATE_HOOK}\n` : "";
@@ -182,7 +217,10 @@ ${hook}  const [data, setData] = useState<Row[]>([]);
       .then((response) => {
         ${READ_RESPONSE}
       })
-      .then((json) => setData(${renderAccess("json", getDataKeys(source))}))
+      .then((json: ApiResponse) => {
+        ${renderReadRows(source)}
+        setData(rows);
+      })
       .catch((error) => {
         console.error("Failed to load table data", error);
         setHasFailed(true);
@@ -240,25 +278,23 @@ function renderPagedComponent(
   source: PagedSource,
   { rowIdProp, urlState }: { rowIdProp: string; urlState: boolean },
 ): string {
-  const { totalPath } = source.paging;
-  const totalKeys =
-    source.totals?.find((keys) => keys.join(".") === totalPath) ??
-    totalPath.split(".").filter(Boolean);
-  const rows = renderAccess("json", getDataKeys(source));
+  const totalKeys = getTotalKeys(source);
 
   const read = totalKeys.length
     ? `.then((response) => {
         ${READ_RESPONSE}
       })
-      .then((json) =>
-        setAnswer({ request, rows: ${rows}, total: ${renderAccess("json", totalKeys)}, hasFailed: false }),
-      )`
+      .then((json: ApiResponse) => {
+        ${renderReadRows(source)}
+        setAnswer({ request, rows, total: ${renderAccess("json", totalKeys)}, hasFailed: false });
+      })`
     : `.then(async (response) => {
         if (!response.ok) throw new Error(\`The API answered with status \${response.status}\`);
-        const json = await response.json();
+        const json: ApiResponse = await response.json();
+        ${renderReadRows(source)}
         // An API on another domain has to list this header in Access-Control-Expose-Headers.
         const total = Number(response.headers.get("X-Total-Count"));
-        setAnswer({ request, rows: ${rows}, total, hasFailed: false });
+        setAnswer({ request, rows, total, hasFailed: false });
       })`;
 
   const load = `fetch(buildUrl(${search || urlState ? "request" : "request.page, request.sorting"}), { signal: controller.signal })
@@ -431,7 +467,7 @@ export function renderExampleTable({
 ${googleFonts.length ? `// Fonts used: ${googleFonts.join(", ")} — load them in your app (next/font or Google Fonts).\n\n` : ""}${isPaged && !urlState ? 'import type { SortingState } from "@tanstack/react-table";\n' : ""}${source.type === "api" ? `import { useEffect, ${isPaged && urlState ? "useMemo, " : ""}useState } from "react";\n\n` : ""}import { DataTable, createDataTableColumnHelper } from "@/components/data-table";
 ${urlState ? `import { ${isPaged ? "type TableView, " : ""}useTableUrlState } from "@/hooks/use-table-url-state";\n` : ""}
 type Row = ${inferRowType(rows)};
-
+${source.type === "api" ? `\n${renderResponseType(source, isPaged)}` : ""}
 ${formatCell}const col = createDataTableColumnHelper<Row>();
 
 // Defined outside the component so the reference stays stable between renders.

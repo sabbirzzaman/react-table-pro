@@ -86,6 +86,7 @@ await writeDottedKeys();
 await writePagedApi();
 await writeControlledPage();
 await writeUrlState();
+await writeTypeTests();
 await writeDocsExample();
 
 console.log(`Generated export fixtures in ${OUT_DIR}`);
@@ -198,6 +199,54 @@ async function writeUrlState() {
         }
       }
     }
+  }
+}
+
+/**
+ * Types that have to stay exactly as strict as they are. The tests are added to a generated
+ * example, because its `Row`, `ApiResponse` and `col` aren't exported.
+ */
+async function writeTypeTests() {
+  // What tells the types apart comes late, so reading only the first rows would miss it.
+  const rows: Record<string, unknown>[] = Array.from({ length: 200 }, (_, index) => ({
+    id: index + 1,
+    amount: index === 120 ? "n/a" : index,
+    note: null,
+    address: index === 150 ? null : { city: "Oslo", zip: null },
+    tags: index === 160 ? ["vip", 7] : [],
+    prices: { [`day-${index}`]: index, [`week-${index}`]: null },
+    ...(index === 170 && { late: true }),
+  }));
+
+  const tests = readFileSync("scripts/doc-examples/type-tests.tsx", "utf8");
+  const api = { type: "api", url: "https://example.com/api" } as const;
+  const sources: Record<string, DataSource> = {
+    nested: {
+      ...api,
+      dataPath: "result.data.items",
+      dataKeys: ["result", "data.items"],
+      paging: { totalPath: "result.total" },
+    },
+    // The rows and the total can even share a key.
+    list: { ...api, dataPath: "", paging: { totalPath: "total" } },
+  };
+
+  for (const [name, source] of Object.entries(sources)) {
+    const dir = `${OUT_DIR}/types-${name}`;
+    mkdirSync(dir, { recursive: true });
+    const input = {
+      appearance: defaultAppearance,
+      columns: createColumnsFromRows(rows.slice(0, 1)),
+      rows,
+      source,
+    };
+    const [table, example] = await generateFiles(input, "tsx");
+    const code = example.code.replace('"@/components/data-table"', '"./data-table"');
+    writeFileSync(`${dir}/${table.name}`, table.code);
+    writeFileSync(
+      `${dir}/${example.name}`,
+      name === "nested" ? code + tests.slice(tests.indexOf("/* Tests */")) : code,
+    );
   }
 }
 

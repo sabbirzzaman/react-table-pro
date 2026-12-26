@@ -1,5 +1,8 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "incremental": false },
-  "include": ["next-env.d.ts", "src/__export_check__/**/*"]
+  // Only the exports, so TypeScript reports an error if it ever finds none.
+  "include": ["src/__export_check__/**/*"],
+  // Without this, the main config's `exclude` applies here too and skips them all.
+  "exclude": ["node_modules"]
 }

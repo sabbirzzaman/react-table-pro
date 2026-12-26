@@ -95,7 +95,7 @@ src/
 │   │   └── types.ts                  #    ColumnConfig, DataSource, Row, LoadError
 │   └── code-export/                  # Code generation (no React)
 │       ├── templates/                #    data-table, example-table + url-state templates (written once, in TSX)
-│       ├── infer-row-type.ts         #    Builds the `Row` type from the data
+│       ├── infer-row-type.ts         #    Builds the `Row` type from all the rows
 │       ├── paged-example.ts          #    Whether the example asks the API page by page
 │       ├── format-code.ts            #    Prettier + Sucrase (TSX → JSX)
 │       └── generate-files.ts
