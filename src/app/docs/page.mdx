@@ -9,6 +9,7 @@ The exported component handles what every data table needs:
 - **Loading and empty states**
 - **Sorting** (click a header)
 - **Pagination**, either client-side or driven by your API
+- **Search** (optional), across all columns while you type
 - **Pinned columns** that stay put while the table scrolls sideways
 - **Your design** (colors, borders, hover style, sizes and footer), kept in a `theme` object at the top of the file so it's easy to adjust later
 
@@ -138,6 +139,14 @@ New data replaces the columns, including changes you made to them. Style and foo
 
 The **Pinned columns** section sets how all pinned columns look: a **Divider line**, and a **Shadow** over the scrolling columns with its own **Shadow size**, **Shadow strength** and **Shadow color**.
 
+The **Search** section adds a search box above the header. It's off at the start.
+
+| Setting           | What it does                                                                                 |
+| ----------------- | -------------------------------------------------------------------------------------------- |
+| Show a search box | Filters the rows while typing. See [Search](#search) for what is searched.                   |
+| Placeholder       | The text in the empty box. It's also the name screen readers use for the box.                |
+| Width             | **Compact** or **Full**. On narrow screens the box always takes the full width of the table. |
+
 ### Step 3: Style
 
 Settings are grouped by the part of the table they change.
@@ -159,7 +168,7 @@ Settings are grouped by the part of the table they change.
 | Rows        | Hover style         | **Fill** changes the row's background when you point at it. **Accent bar** also adds a colored strip at the start of the row, with its own **Bar color** and **Bar width**. |
 | Rows        | Hover background    | Background of the row you point at. _None_ leaves it unchanged.                                                                                                             |
 
-To choose a color, click it and pick a swatch or enter your own. **Reset** at the top puts the whole look back to the start, including the footer and pinned columns.
+To choose a color, click it and pick a swatch or enter your own. **Reset** at the top puts the whole look back to the start, including the footer, pinned columns and the search box.
 
 ### Step 4: Footer
 
@@ -181,8 +190,8 @@ With pagination and the row count both off, the table has no footer.
 - **Width:** **Desktop**, **Tablet** or **Mobile**. Narrow widths show how the table scrolls sideways and how pinned columns behave. On phones this choice is hidden, because the screen is already narrow.
 - **Show:** **Rows**, **Loading** or **Empty**, to see each state of the table.
 - **Click to:** what a click in the table does.
-  - **Edit** opens the settings of the part you click. A column title or a cell opens that column in **Columns**. The page buttons, the row count and the empty part of the footer open their section in **Footer**. The part under the pointer gets an outline with its name.
-  - **Try** makes the table work as it will in your project: click a title to sort, and use the page buttons.
+  - **Edit** opens the settings of the part you click. A column title or a cell opens that column in **Columns**. The page buttons, the row count and the empty part of the footer open their section in **Footer**. The search box opens **Search** in **Columns**. The part under the pointer gets an outline with its name.
+  - **Try** makes the table work as it will in your project: click a title to sort, use the page buttons, and type in the search box.
 
 Header and row styling is the same for every column. An open column has two links to it: **Style all headers** and **Style all rows**.
 
@@ -213,7 +222,7 @@ Everything is saved in your browser and restored when you come back. API and pas
 | `data-table.tsx` / `.jsx`    | The reusable component: your theme, TanStack setup, the `DataTable` component, the column helper, and the footer and pinning code if you use them.                          |
 | `example-table.tsx` / `.jsx` | A row type worked out from your data (TypeScript only), your columns, and your data, either embedded (sample or JSON) or fetched from your API, shown with `<DataTable />`. |
 
-The exported component **only contains the features you switched on**. With pagination off, there's no pagination code; with no pinned columns, there's no pinning code. If you need a feature later, switch it on in the builder and export again.
+The exported component **only contains the features you switched on**. With pagination off, there's no pagination code; the same goes for search and pinned columns. If you need a feature later, switch it on in the builder and export again.
 
 Both languages come from the same template. The JavaScript version is the TypeScript one with the types removed.
 
@@ -246,17 +255,18 @@ export function UsersTable({ users, isLoading }: { users?: User[]; isLoading: bo
 
 ### Props
 
-| Prop                          | Type                                      | Description                                                                                                                                                    |
-| ----------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data`                        | `TData[] \| undefined`                    | The rows. `undefined` is fine while loading.                                                                                                                   |
-| `columns`                     | `DataTableColumnDef<TData>[]`             | Column definitions, usually built with `createDataTableColumnHelper`. Keep them outside the component or memoized (see [Defining columns](#defining-columns)). |
-| `isLoading`                   | `boolean`                                 | Shows the loading state instead of rows.                                                                                                                       |
-| `sorting` / `onSortingChange` | `SortingState` / setter                   | Optional controlled sorting. Leave both out and the table sorts on its own. With `pagination` too, your server does the sorting (see [Sorting](#sorting)).     |
-| `pagination`                  | `{ page, pageSize, total, onPageChange }` | **Server-side** pagination (`page` is 1-based). Leave it out for client-side pagination. Only present when the export has pagination on.                       |
-| `getRowId`                    | `(row, index) => string`                  | A stable id per row, recommended when rows have an id.                                                                                                         |
-| `onRowClick`                  | `(row) => void`                           | Makes rows clickable (adds a pointer cursor).                                                                                                                  |
-| `emptyMessage`                | `ReactNode`                               | Title of the empty state. Default "No data found".                                                                                                             |
-| `className`                   | `string`                                  | Extra classes for the outer wrapper (e.g. margins or `max-w-*`).                                                                                               |
+| Prop                          | Type                                      | Description                                                                                                                                                                                               |
+| ----------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data`                        | `TData[] \| undefined`                    | The rows. `undefined` is fine while loading.                                                                                                                                                              |
+| `columns`                     | `DataTableColumnDef<TData>[]`             | Column definitions, usually built with `createDataTableColumnHelper`. Keep them outside the component or memoized (see [Defining columns](#defining-columns)).                                            |
+| `isLoading`                   | `boolean`                                 | Shows the loading state instead of rows.                                                                                                                                                                  |
+| `sorting` / `onSortingChange` | `SortingState` / setter                   | Optional controlled sorting. Leave both out and the table sorts on its own. With `pagination` too, your server does the sorting (see [Sorting](#sorting)).                                                |
+| `pagination`                  | `{ page, pageSize, total, onPageChange }` | **Server-side** pagination (`page` is 1-based). Leave it out for client-side pagination. Only present when the export has pagination on.                                                                  |
+| `search` / `onSearchChange`   | `string` / `(search) => void`             | Optional controlled search text. Leave both out and the table searches on its own. With `pagination`, your server does the searching (see [Search](#search)). Only present when the export has search on. |
+| `getRowId`                    | `(row, index) => string`                  | A stable id per row, recommended when rows have an id.                                                                                                                                                    |
+| `onRowClick`                  | `(row) => void`                           | Makes rows clickable (adds a pointer cursor).                                                                                                                                                             |
+| `emptyMessage`                | `ReactNode`                               | Title of the empty state. Default "No data found". With `pagination`, it also replaces the "No matches" message.                                                                                          |
+| `className`                   | `string`                                  | Extra classes for the outer wrapper (e.g. margins or `max-w-*`).                                                                                                                                          |
 
 ## Defining columns
 
@@ -343,7 +353,7 @@ Pass all the rows and leave out the `pagination` prop. The table splits them int
 
 ### Server-side
 
-If you loaded your data from an API, the builder can write this for you: turn on **The API sends one page at a time** in [Step 1](#step-1-data). The exported `example-table` then loads each page, ignores answers that arrive too late, and shows a **Try again** button when a request fails. Every API has its own parameter names, so change the ones in `buildUrl` to match yours:
+If you loaded your data from an API, the builder can write this for you: turn on **The API sends one page at a time** in [Step 1](#step-1-data). The exported `example-table` then loads each page, sends the search too if the search box is on, ignores answers that arrive too late, and shows a **Try again** button when a request fails. Every API has its own parameter names, so change the ones in `buildUrl` to match yours:
 
 ```tsx
 url.searchParams.set("page", String(page)); // the first page is 1
@@ -379,6 +389,55 @@ Going back to page 1 after a new sort is up to you, as shown above. The table do
 The footer's row count and page buttons are then based on `total`. Your old `{ total, page, limit }` maps to `{ total, page, pageSize: limit, onPageChange }`.
 
 If a page has no rows but `total` is above 0, for example because someone opens an old link to page 99, the page buttons stay under the empty message, so there is a way back.
+
+## Search
+
+Turn on **Show a search box** in [Step 2](#step-2-columns) before you export. Typing filters the rows, goes back to page 1, and updates the row count. When nothing matches, the table says so and offers a **Clear search** button.
+
+Every column in the table is searched at once. Capital letters don't matter, and neither do spaces before or after the text.
+
+| Value                  | Searched | Good to know                                                                                      |
+| ---------------------- | -------- | ------------------------------------------------------------------------------------------------- |
+| Text and numbers       | Yes      | The value from your data, so `1188`, not a formatted `$1,188.00`.                                 |
+| `true` and `false`     | Yes      | By those words.                                                                                   |
+| Lists                  | Yes      | Each item on its own: "vip" finds a row with `["vip", "new"]`.                                    |
+| Objects, `Date` values | No       | Return text from the accessor to include them, e.g. `(order) => order.date.toLocaleDateString()`. |
+| Display columns        | No       | They have no value.                                                                               |
+
+To leave a column out, add `enableGlobalFilter: false` to it.
+
+**Controlled:** pass `search` and `onSearchChange` when you need the text elsewhere:
+
+```tsx
+const [search, setSearch] = useState("");
+
+<DataTable data={data} columns={columns} search={search} onSearchChange={setSearch} />;
+```
+
+### Searching on your server
+
+With the `pagination` prop, the table only has the current page, so it never filters by itself. The box shows once you pass `onSearchChange`, and your API does the searching:
+
+```tsx
+const [page, setPage] = useState(1);
+const [search, setSearch] = useState("");
+
+// Your own hook. Wait until the typing stops before asking the API.
+const { data, total } = useOrders({ page, pageSize: 10, search: useDebounced(search, 300) });
+
+<DataTable
+  data={data}
+  columns={columns}
+  search={search}
+  onSearchChange={(next) => {
+    setSearch(next);
+    setPage(1); // new results start at the first page
+  }}
+  pagination={{ page, pageSize: 10, total, onPageChange: setPage }}
+/>;
+```
+
+`total` has to be the number of matches, not of all rows. The example exported for an API that sends one page at a time already does all of this.
 
 ## Pinned columns
 
@@ -625,6 +684,7 @@ const theme = {
 | `useTable` is not exported                               | You're on TanStack Table v8. Install v9 (see [Prerequisites](#prerequisites)).                                                                             |
 | The table re-renders or resets constantly                | `columns` (or the `data` fallback) is a new array on every render. Move `columns` outside the component or wrap it in `useMemo`.                           |
 | Sorting only sorts the current page                      | With server-side pagination, pass `sorting` and `onSortingChange` too, and sort in your API. See [Sorting](#sorting).                                      |
+| The search box doesn't show up                           | With `pagination`, it needs `onSearchChange`. See [Searching on your server](#searching-on-your-server).                                                   |
 | Clicking a title doesn't sort the rows                   | With `pagination` and `onSortingChange`, your API has to sort. Check that `sorting` is sent with the request.                                              |
 | The exported example shows "The data couldn't be loaded" | The browser console has the reason: an error status from the API, a wrong address or a CORS block.                                                         |
 | Every page shows the same rows                           | The API doesn't know the parameter names. Change them in `buildUrl` in `example-table`.                                                                    |

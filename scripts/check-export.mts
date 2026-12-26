@@ -37,6 +37,10 @@ const PRESETS: Record<string, Partial<TableAppearance>> = {
   "total-only-pages": { pagination: false, totalFormat: "pages" },
   "total-only-range": { pagination: false, totalFormat: "range", totalStyle: "muted" },
   "no-footer": { pagination: false, showTotal: false },
+  search: { search: true, searchPlaceholder: 'Find "it" {here}' },
+  "search-full-sticky": { search: true, searchWidth: "full", stickyHeader: true },
+  "search-no-pages": { search: true, searchPlaceholder: "", pagination: false },
+  "search-no-footer": { search: true, pagination: false, showTotal: false },
 };
 
 rmSync(OUT_DIR, { recursive: true, force: true });
@@ -134,12 +138,18 @@ async function writePagedApi() {
     header: { ...api, dataPath: "", paging: { totalPath: "" } },
   };
 
+  const variants: Record<string, Partial<TableAppearance>> = {
+    "": {},
+    "-pages-off": { pagination: false },
+    "-search": { search: true },
+  };
+
   for (const [name, source] of Object.entries(sources)) {
-    for (const pagination of [true, false]) {
+    for (const [variant, options] of Object.entries(variants)) {
       for (const language of ["tsx", "jsx"] as const) {
-        const dir = `${OUT_DIR}/paged-api-${name}${pagination ? "" : "-pages-off"}-${language}`;
+        const dir = `${OUT_DIR}/paged-api-${name}${variant}-${language}`;
         mkdirSync(dir, { recursive: true });
-        const appearance = { ...defaultAppearance, pagination };
+        const appearance = { ...defaultAppearance, ...options };
         for (const file of await generateFiles({ appearance, columns, rows, source }, language)) {
           writeFileSync(
             `${dir}/${file.name}`,

@@ -14,6 +14,7 @@ export type RowHoverStyle = "fill" | "bar";
 export type PaginationButtonStyle = "outline" | "solid" | "soft";
 export type PaginationButtonShape = "square" | "rounded" | "pill";
 export type TotalStyle = "muted" | "emphasis" | "badge";
+export type SearchWidth = "compact" | "full";
 
 export type TableAppearance = {
   // Colors
@@ -62,6 +63,12 @@ export type TableAppearance = {
   rowHeight: number;
   headerHeight: number;
 
+  // Search
+  /** Shows a search box above the header. */
+  search: boolean;
+  searchPlaceholder: string;
+  searchWidth: SearchWidth;
+
   // Footer
   pagination: boolean;
   pageSize: number;
@@ -103,6 +110,10 @@ export const defaultAppearance: TableAppearance = {
   borderRadius: 12,
   rowHeight: 52,
   headerHeight: 44,
+
+  search: false,
+  searchPlaceholder: "Search",
+  searchWidth: "compact",
 
   pagination: true,
   pageSize: 10,
@@ -184,7 +195,7 @@ export function getAppearanceVars(
       "--dt-hover-bar-width": `${a.hoverBarWidth}px`,
     }),
     ...(hasFooter(a) && { "--dt-footer-bg": a.footerBackground || "var(--dt-bg)" }),
-    ...(a.pagination && {
+    ...((a.pagination || a.search) && {
       "--dt-control-hover": "color-mix(in oklab, var(--dt-text) 8%, transparent)",
     }),
     ...(pinning &&
@@ -299,6 +310,17 @@ export function getTableClasses(a: TableAppearance) {
     pinnedEndEdge: join(a.pinDivider && "border-l", a.pinShadow && "shadow-(--dt-pin-shadow-end)"),
     sortButton:
       "-mx-1 inline-flex items-center gap-1.5 rounded px-1 py-0.5 uppercase outline-none hover:text-(--dt-text) focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40",
+
+    // Relative, so the text for screen readers stays inside the table's frame.
+    search: "relative border-b border-(--dt-border) px-4 py-3",
+    searchBox: join("relative w-full", a.searchWidth === "compact" && "sm:max-w-xs"),
+    searchIcon:
+      "pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-(--dt-text-muted)",
+    // 16px on phones: iOS zooms the page in on anything smaller.
+    searchInput:
+      "h-9 w-full rounded-md border border-(--dt-border) bg-transparent px-9 text-base text-(--dt-text) outline-none placeholder:text-(--dt-text-muted) focus-visible:border-(--dt-primary) focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40 sm:text-sm [&::-webkit-search-cancel-button]:hidden",
+    searchClear:
+      "absolute end-1.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded text-(--dt-text-muted) outline-none hover:bg-(--dt-control-hover) hover:text-(--dt-text) focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40",
 
     footer:
       "flex flex-wrap items-center justify-between gap-3 border-t border-(--dt-border) bg-(--dt-footer-bg) px-4 py-3",

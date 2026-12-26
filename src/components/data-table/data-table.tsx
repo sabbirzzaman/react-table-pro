@@ -10,7 +10,7 @@ import {
   FlexRender,
   useTable,
 } from "@tanstack/react-table";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import {
   Table,
@@ -31,7 +31,8 @@ import {
   hasFooter,
 } from "./appearance";
 import { DataTableFooter } from "./data-table-footer";
-import { DataTableEmpty, DataTableLoading } from "./data-table-states";
+import { DataTableSearch, searchFilterFn } from "./data-table-search";
+import { DataTableEmpty, DataTableLoading, DataTableNoMatches } from "./data-table-states";
 import { type PinInfo, getPinLayout, sortByPin } from "./pinning";
 import {
   type DataTableColumnDef,
@@ -63,10 +64,17 @@ export type DataTableProps<TData extends RowData> = {
    */
   sorting?: SortingState;
   onSortingChange?: OnChangeFn<SortingState>;
+  /**
+   * Controlled search text (when `appearance.search` is on) — omit both to let the table
+   * search on its own. With `pagination` the server searches, so the box needs `onSearchChange`.
+   */
+  search?: string;
+  onSearchChange?: (search: string) => void;
   /** Omit to paginate `data` on the client (when `appearance.pagination` is on). */
   pagination?: DataTableServerPagination;
   getRowId?: (row: TData, index: number) => string;
   onRowClick?: (row: TData) => void;
+  /** With `pagination`, it also replaces the "No matches" message. */
   emptyState?: ReactNode;
   className?: string;
 };
@@ -78,6 +86,8 @@ export function DataTable<TData extends RowData>({
   appearance: appearanceOverrides,
   sorting,
   onSortingChange,
+  search,
+  onSearchChange,
   pagination,
   getRowId,
   onRowClick,
@@ -86,6 +96,13 @@ export function DataTable<TData extends RowData>({
 }: DataTableProps<TData>) {
   const appearance = { ...defaultAppearance, ...appearanceOverrides };
   const classes = getTableClasses(appearance);
+
+  // With server pages, a search the server doesn't know about would only cover one page.
+  const hasSearch = appearance.search && (!pagination || !!onSearchChange);
+  const [ownSearch, setOwnSearch] = useState("");
+  const searchText = search ?? ownSearch;
+  const query = hasSearch ? searchText.trim() : "";
+  const searchRef = useRef<HTMLInputElement>(null);
 
   // Client pagination keeps its own page; clamp it in case data or page size shrank.
   const [pageIndex, setPageIndex] = useState(0);
@@ -99,10 +116,18 @@ export function DataTable<TData extends RowData>({
     columns,
     data: data ?? EMPTY_DATA,
     getRowId,
-    state: { ...(sorting ? { sorting } : {}), pagination: paginationState },
+    state: {
+      ...(sorting ? { sorting } : {}),
+      globalFilter: query,
+      pagination: paginationState,
+    },
     ...(onSortingChange ? { onSortingChange } : {}),
     // Whoever controls the pages also sorts: sorting here would only reorder one page.
     manualSorting: !!pagination && !!onSortingChange,
+    globalFilterFn: searchFilterFn,
+    // TanStack goes by a column's first value, and leaves out true/false and lists.
+    getColumnCanGlobalFilter: () => true,
+    manualFiltering: !!pagination,
     onPaginationChange: (updater) => {
       const next = typeof updater === "function" ? updater(paginationState) : updater;
       if (pagination) pagination.onPageChange(next.pageIndex + 1);
@@ -115,6 +140,29 @@ export function DataTable<TData extends RowData>({
   const rows = appearance.pagination
     ? table.getRowModel().rows
     : table.getPrePaginatedRowModel().rows;
+
+  // The rows from before the last key: server pages show them until the new ones arrive.
+  const [staleData, setStaleData] = useState<TData[]>();
+  const isStale = !!pagination && data === staleData;
+
+  const changeSearch = (next: string) => {
+    setStaleData(data);
+    setOwnSearch(next);
+    onSearchChange?.(next);
+    // With server pages, whoever handles `onSearchChange` picks the page.
+    setPageIndex(0);
+  };
+  const clearSearch = () => {
+    changeSearch("");
+    // The clicked button is gone now, so keep the keyboard in the box.
+    searchRef.current?.focus();
+  };
+
+  const matchCount = table.getRowCount();
+  const hasNoMatches =
+    query !== "" && (pagination ? !emptyState && pagination.total === 0 : !!data?.length);
+
+  const searchStatus = rows.length ? getMatchLabel(matchCount) : hasNoMatches ? "No matches" : "";
 
   // Sticky offsets for columns with `meta.pin`; pinned columns render first/last.
   const pinLayout = getPinLayout(sortByPin(table.getAllLeafColumns(), (column) => column));
@@ -132,7 +180,7 @@ export function DataTable<TData extends RowData>({
       classes={classes}
       page={paginationState.pageIndex + 1}
       pageSize={paginationState.pageSize}
-      total={table.getRowCount()}
+      total={matchCount}
       onPageChange={(page) => table.setPageIndex(page - 1)}
     />
   );
@@ -144,7 +192,11 @@ export function DataTable<TData extends RowData>({
   } else if (!rows.length) {
     content = (
       <>
-        {emptyState ?? <DataTableEmpty />}
+        {hasNoMatches ? (
+          <DataTableNoMatches query={query} onClear={clearSearch} />
+        ) : (
+          (emptyState ?? <DataTableEmpty />)
+        )}
         {/* A page past the end: keep the page buttons, so there is a way back. */}
         {appearance.pagination && pagination && pagination.total > 0 && footer}
       </>
@@ -224,10 +276,24 @@ export function DataTable<TData extends RowData>({
 
   return (
     <div style={getAppearanceStyle(appearance)} className={cn(classes.wrapper, className)}>
+      {/* Outside the content, so it stays while the rows are replaced by a message. */}
+      {hasSearch && (
+        <DataTableSearch
+          classes={classes}
+          value={searchText}
+          onChange={changeSearch}
+          onClear={clearSearch}
+          placeholder={appearance.searchPlaceholder}
+          status={query && !isLoading && !isStale ? searchStatus : ""}
+          inputRef={searchRef}
+        />
+      )}
       {content}
     </div>
   );
 }
+
+const getMatchLabel = (count: number) => `${count} ${count === 1 ? "match" : "matches"}`;
 
 function HeaderContent<TData extends RowData>({
   header,

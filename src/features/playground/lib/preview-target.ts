@@ -9,8 +9,11 @@ export type PreviewTarget = {
   element: Element;
   /** Names the part, e.g. "Customer column". */
   label: string;
-} & ({ columnId: string } | { sectionId: Extract<SectionId, `footer/${string}`> });
+} & (
+  { columnId: string } | { sectionId: Extract<SectionId, `footer/${string}` | "columns/search"> }
+);
 
+const SEARCH = "div:has(> div > input[type=search])";
 const FOOTER = "[data-slot=table-container] + *";
 
 /** Pinned columns are drawn first and last, whatever their place in the list. */
@@ -22,7 +25,7 @@ const getDrawnColumns = (columns: ColumnConfig[]) =>
 
 /**
  * Finds which part of the table an element is in, from the table's markup alone, so the
- * exported component needs nothing extra for it. `null` outside the header, cells and footer.
+ * exported component needs nothing extra for it. `null` for everything that has no settings.
  */
 export function getPreviewTarget(from: Element, columns: ColumnConfig[]): PreviewTarget | null {
   const cell = from.closest<HTMLTableCellElement>("th, td");
@@ -30,6 +33,13 @@ export function getPreviewTarget(from: Element, columns: ColumnConfig[]): Previe
     const column = getDrawnColumns(columns)[cell.cellIndex];
     if (!column) return null;
     return { element: cell, label: `${getColumnTitle(column)} column`, columnId: column.id };
+  }
+
+  const search = from.closest(SEARCH);
+  if (search) {
+    // The button that clears the box keeps working.
+    if (from.closest("button")) return null;
+    return { element: search, label: "Search box", sectionId: "columns/search" };
   }
 
   const footer = from.closest(FOOTER);

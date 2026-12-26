@@ -7,11 +7,13 @@ export {
   getPinLayout,
   sortByPin,
 } from "./pinning";
-export { DataTableEmpty, DataTableLoading } from "./data-table-states";
+export { DataTableSearch, searchFilterFn } from "./data-table-search";
+export { DataTableEmpty, DataTableLoading, DataTableNoMatches } from "./data-table-states";
 export {
   type PaginationButtonShape,
   type PaginationButtonStyle,
   type RowHoverStyle,
+  type SearchWidth,
   type TableAppearance,
   type TableClasses,
   type TableVariant,

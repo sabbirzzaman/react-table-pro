@@ -6,11 +6,11 @@ component as `data-table.tsx` or `data-table.jsx`.
 The builder has four steps, and a live preview next to them:
 
 1. **Data**: built-in samples, rows from an API, or pasted JSON
-2. **Columns**: add, reorder (drag or arrow buttons) and delete; title, data key (nested keys like `address.city` too), alignment, sorting, font, size, weight, color, and pinning left or right with an optional divider and shadow
+2. **Columns**: add, reorder (drag or arrow buttons) and delete; title, data key (nested keys like `address.city` too), alignment, sorting, font, size, weight, color, and pinning left or right with an optional divider and shadow. Also an optional search box
 3. **Style**: six table themes and a primary color, then settings for the whole table, the header and the rows
 4. **Footer**: pagination (rows per page, button style and shape), row count (wording and style), background
 
-Clicking a part of the table in the preview opens its settings. Switch **Click to** to **Try** to sort and change pages instead.
+Clicking a part of the table in the preview opens its settings. Switch **Click to** to **Try** to sort, search and change pages instead.
 
 Also:
 
@@ -22,7 +22,7 @@ Also:
 ## Documentation
 
 Full user docs live in the app at **`/docs`** (source: `src/app/docs/page.mdx`): prerequisites,
-a guide to every builder control, the `<DataTable />` API, columns, sorting, pagination, pinning,
+a guide to every builder control, the `<DataTable />` API, columns, sorting, pagination, search, pinning,
 a migration guide from the old copy-paste DataTable, theming, and troubleshooting. This README
 covers working on the project itself.
 

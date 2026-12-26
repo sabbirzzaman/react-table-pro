@@ -25,6 +25,7 @@ export const DOCS_NAV = [
       { id: "defining-columns", label: "Defining columns" },
       { id: "sorting", label: "Sorting" },
       { id: "pagination", label: "Pagination" },
+      { id: "search", label: "Search" },
       { id: "pinned-columns", label: "Pinned columns" },
     ],
   },

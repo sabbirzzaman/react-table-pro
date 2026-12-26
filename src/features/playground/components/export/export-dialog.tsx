@@ -101,6 +101,7 @@ function ExportSteps({ language, packageManager, onPackageManagerChange }: Expor
   const [shownFile, setShownFile] = useState<"table" | "example">("table");
   const [done, setDone] = useState({ install: "", table: false, example: false });
 
+  const hasSearch = useAppearanceStore((state) => state.appearance.search);
   const isPaged = hasPagedExample(
     useAppearanceStore((state) => state.appearance),
     useDataStore((state) => state.source),
@@ -165,7 +166,8 @@ function ExportSteps({ language, packageManager, onPackageManagerChange }: Expor
               <strong className="font-semibold">
                 Check the names in <Code>buildUrl</Code>.
               </strong>{" "}
-              Every API has its own for the page, the page size and the sort.
+              Every API has its own for the page, the page size
+              {hasSearch ? ", the sort and the search" : " and the sort"}.
             </p>
           )}
           <FileActions

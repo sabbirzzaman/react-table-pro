@@ -1,3 +1,4 @@
+import type { TableAppearance } from "@/components/data-table";
 import {
   DEFAULT_FONT_SIZE,
   DEFAULT_FONT_WEIGHT,
@@ -194,14 +195,18 @@ function renderComponent(source: DataSource, rowIdProp: string): string {
 }
 
 /** The request side of an example that asks for one page at a time. */
-function renderBuildUrl(pageSize: number): string {
-  return `const PAGE_SIZE = ${pageSize};
+function renderBuildUrl({ pageSize, search }: TableAppearance): string {
+  const comment = search
+    ? "The address of one page of the search results, in the order the user picked."
+    : "The address of one page, in the order the user picked.";
 
+  return `const PAGE_SIZE = ${pageSize};
+${search ? "/** How long to wait (ms) after the last key before asking the API. */\nconst SEARCH_DELAY = 300;\n" : ""}
 /**
- * The address of one page, in the order the user picked.
+ * ${comment}
  * Every API has its own names for these parameters: change them to match yours.
  */
-function buildUrl(page: number, sorting: SortingState) {
+function buildUrl(${search ? "{ page, sorting, search }: PageRequest" : "page: number, sorting: SortingState"}) {
   const url = new URL(API_URL);
   url.searchParams.set("page", String(page)); // the first page is 1
   url.searchParams.set("limit", String(PAGE_SIZE));
@@ -212,11 +217,15 @@ function buildUrl(page: number, sorting: SortingState) {
     url.searchParams.set("sort", sort.id);
     url.searchParams.set("order", sort.desc ? "desc" : "asc");
   }
-  return url.toString();
+${search ? '  if (search.trim()) url.searchParams.set("search", search.trim());\n' : ""}  return url.toString();
 }`;
 }
 
-function renderPagedComponent(source: PagedSource, rowIdProp: string): string {
+function renderPagedComponent(
+  { search }: TableAppearance,
+  source: PagedSource,
+  rowIdProp: string,
+): string {
   const { totalPath } = source.paging;
   const totalKeys =
     source.totals?.find((keys) => keys.join(".") === totalPath) ??
@@ -238,27 +247,45 @@ function renderPagedComponent(source: PagedSource, rowIdProp: string): string {
         setAnswer({ request, rows: ${rows}, total, hasFailed: false });
       })`;
 
-  return `type PageRequest = { page: number; sorting: SortingState };
-type PageAnswer = { request: PageRequest; rows: Row[]; total: number; hasFailed: boolean };
-
-export function ExampleTable() {
-  const [request, setRequest] = useState<PageRequest>({ page: 1, sorting: [] });
-  const [answer, setAnswer] = useState<PageAnswer | null>(null);
-
-  useEffect(() => {
-    // A new request cancels the one before it, so a slow page 2 can't replace page 3.
-    const controller = new AbortController();
-
-    fetch(buildUrl(request.page, request.sorting), { signal: controller.signal })
+  const load = `fetch(buildUrl(${search ? "request" : "request.page, request.sorting"}), { signal: controller.signal })
       ${read}
       .catch((error) => {
         if (controller.signal.aborted) return;
         console.error("Failed to load table data", error);
         // Keeps the total, so the page buttons stay.
         setAnswer((last) => ({ request, rows: [], total: last?.total ?? 0, hasFailed: true }));
-      });
+      });`;
 
-    return () => controller.abort();
+  const effect = search
+    ? `const load = () => {
+      ${load}
+    };
+    // Waits until the typing stops. Everything else is asked for right away.
+    const timer = setTimeout(load, request.isTyping ? SEARCH_DELAY : 0);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };`
+    : `${load}
+
+    return () => controller.abort();`;
+
+  // A click after typing shouldn't wait for the typing to stop.
+  const notTyping = search ? ", isTyping: false" : "";
+
+  return `type PageRequest = { page: number; sorting: SortingState${search ? "; search: string; isTyping: boolean" : ""} };
+type PageAnswer = { request: PageRequest; rows: Row[]; total: number; hasFailed: boolean };
+
+export function ExampleTable() {
+  const [request, setRequest] = useState<PageRequest>({ page: 1, sorting: []${search ? ', search: "", isTyping: false' : ""} });
+  const [answer, setAnswer] = useState<PageAnswer | null>(null);
+
+  useEffect(() => {
+    // A new request cancels the one before it, so a slow page 2 can't replace page 3.
+    const controller = new AbortController();
+
+    ${effect}
   }, [request]);
 
   // The old rows stay, faded, until the new ones are here.
@@ -274,7 +301,7 @@ export function ExampleTable() {
         answer?.hasFailed ? (
           <span role="alert">
             The data couldn&apos;t be loaded.{" "}
-            <button type="button" className="underline" onClick={() => setRequest({ ...request })}>
+            <button type="button" className="underline" onClick={() => setRequest({ ...request${notTyping} })}>
               Try again
             </button>
           </span>
@@ -283,16 +310,16 @@ export function ExampleTable() {
       sorting={request.sorting}
       onSortingChange={(updater) =>
         // A new order starts at the first page.
-        setRequest({
+        setRequest({${search ? "\n          ...request," : ""}
           page: 1,
-          sorting: typeof updater === "function" ? updater(request.sorting) : updater,
+          sorting: typeof updater === "function" ? updater(request.sorting) : updater,${search ? "\n          isTyping: false," : ""}
         })
-      }
+      }${search ? "\n      search={request.search}\n      onSearchChange={(search) => setRequest({ ...request, page: 1, search, isTyping: true })}" : ""}
       pagination={{
         page: request.page,
         pageSize: PAGE_SIZE,
         total: answer?.total ?? 0,
-        onPageChange: (page) => setRequest({ ...request, page }),
+        onPageChange: (page) => setRequest({ ...request, page${notTyping} }),
       }}
     />
   );
@@ -330,7 +357,7 @@ ${renderColumns(columns, rows, { formatted, isPaged })}
 ${renderData(source, rows)}
 ${
   isPaged
-    ? `${renderBuildUrl(appearance.pageSize)}\n\n${renderPagedComponent(source, rowIdProp)}`
+    ? `${renderBuildUrl(appearance)}\n\n${renderPagedComponent(appearance, source, rowIdProp)}`
     : `\n${renderComponent(source, rowIdProp)}`
 }
 `;
