@@ -6,15 +6,15 @@ component as `data-table.tsx` or `data-table.jsx`.
 The builder has four steps, and a live preview next to them:
 
 1. **Data**: built-in samples, rows from an API, or pasted JSON
-2. **Columns**: add, reorder (drag or arrow buttons) and delete; title, data key (nested keys like `address.city` too), alignment, sorting, font, size, weight, color, and pinning left or right with an optional divider and shadow
+2. **Columns**: add, reorder (drag or arrow buttons) and delete; title, data key (nested keys like `address.city` too), alignment, sorting, font, size, weight, color, and pinning left or right with an optional divider and shadow. Also an optional search box
 3. **Style**: six table themes and a primary color, then settings for the whole table, the header and the rows
 4. **Footer**: pagination (rows per page, button style and shape), row count (wording and style), background
 
-Clicking a part of the table in the preview opens its settings. Switch **Click to** to **Try** to sort and change pages instead.
+Clicking a part of the table in the preview opens its settings. Switch **Click to** to **Try** to sort, search and change pages instead.
 
 Also:
 
-- **Export**: TypeScript or JavaScript, in three steps: install command, `data-table`, and an `example-table` wired to your data
+- **Export**: TypeScript or JavaScript, in three steps: install command, `data-table`, and an `example-table` wired to your data. Optionally also a hook that keeps the page, sort and search in the link
 - **Undo**: after loading data, Regenerate, Reset, deleting a column or Start over
 - **Auto-save**: everything is saved in the browser (localStorage) and restored on reload; ⋯ → Start over resets it
 - **Light, dark or system** look for the builder. The table follows it until you pick a table theme or change a color
@@ -22,7 +22,7 @@ Also:
 ## Documentation
 
 Full user docs live in the app at **`/docs`** (source: `src/app/docs/page.mdx`): prerequisites,
-a guide to every builder control, the `<DataTable />` API, columns, sorting, pagination, pinning,
+a guide to every builder control, the `<DataTable />` API, columns, sorting, pagination, search, the view in the link, pinning,
 a migration guide from the old copy-paste DataTable, theming, and troubleshooting. This README
 covers working on the project itself.
 
@@ -90,12 +90,12 @@ src/
 │   │   ├── data/samples/             #    Built-in datasets
 │   │   ├── lib/                      #    Helpers: loading rows, object paths, value formatting, column building,
 │   │   │                             #    preview-target (which part of the table was clicked)
-│   │   ├── store/                    #    Zustand: appearance, data, columns, open panel (+ persist.ts, undo.ts)
+│   │   ├── store/                    #    Zustand: appearance, data, columns, open panel, export choices (+ persist.ts, undo.ts)
 │   │   ├── config.ts                 #    Table themes, swatches, ranges, fonts, API examples
 │   │   └── types.ts                  #    ColumnConfig, DataSource, Row, LoadError
 │   └── code-export/                  # Code generation (no React)
-│       ├── templates/                #    data-table + example-table templates (written once, in TSX)
-│       ├── infer-row-type.ts         #    Builds the `Row` type from the data
+│       ├── templates/                #    data-table, example-table + url-state templates (written once, in TSX)
+│       ├── infer-row-type.ts         #    Builds the `Row` type from all the rows
 │       ├── paged-example.ts          #    Whether the example asks the API page by page
 │       ├── format-code.ts            #    Prettier + Sucrase (TSX → JSX)
 │       └── generate-files.ts
@@ -110,6 +110,7 @@ appearance store ─┐
 data store ───────┼─► preview-panel ─► <DataTable />         (live, CSS vars + inline cell styles)
 columns store ────┘
         └────────────► code-export ─► data-table.tsx / .jsx   (same class names, Tailwind classes)
+                                    ─► use-table-url-state.ts / .js   (optional)
                                     ─► example-table.tsx / .jsx
 ```
 

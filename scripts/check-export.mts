@@ -37,6 +37,10 @@ const PRESETS: Record<string, Partial<TableAppearance>> = {
   "total-only-pages": { pagination: false, totalFormat: "pages" },
   "total-only-range": { pagination: false, totalFormat: "range", totalStyle: "muted" },
   "no-footer": { pagination: false, showTotal: false },
+  search: { search: true, searchPlaceholder: 'Find "it" {here}' },
+  "search-full-sticky": { search: true, searchWidth: "full", stickyHeader: true },
+  "search-no-pages": { search: true, searchPlaceholder: "", pagination: false },
+  "search-no-footer": { search: true, pagination: false, showTotal: false },
 };
 
 rmSync(OUT_DIR, { recursive: true, force: true });
@@ -80,6 +84,9 @@ for (const [index, datasetId] of SAMPLE_DATASET_IDS.entries()) {
 
 await writeDottedKeys();
 await writePagedApi();
+await writeControlledPage();
+await writeUrlState();
+await writeTypeTests();
 await writeDocsExample();
 
 console.log(`Generated export fixtures in ${OUT_DIR}`);
@@ -134,12 +141,18 @@ async function writePagedApi() {
     header: { ...api, dataPath: "", paging: { totalPath: "" } },
   };
 
+  const variants: Record<string, Partial<TableAppearance>> = {
+    "": {},
+    "-pages-off": { pagination: false },
+    "-search": { search: true },
+  };
+
   for (const [name, source] of Object.entries(sources)) {
-    for (const pagination of [true, false]) {
+    for (const [variant, options] of Object.entries(variants)) {
       for (const language of ["tsx", "jsx"] as const) {
-        const dir = `${OUT_DIR}/paged-api-${name}${pagination ? "" : "-pages-off"}-${language}`;
+        const dir = `${OUT_DIR}/paged-api-${name}${variant}-${language}`;
         mkdirSync(dir, { recursive: true });
-        const appearance = { ...defaultAppearance, pagination };
+        const appearance = { ...defaultAppearance, ...options };
         for (const file of await generateFiles({ appearance, columns, rows, source }, language)) {
           writeFileSync(
             `${dir}/${file.name}`,
@@ -148,6 +161,115 @@ async function writePagedApi() {
         }
       }
     }
+  }
+}
+
+/** The view in the link: every set of features, with rows in the browser and page by page. */
+async function writeUrlState() {
+  const { rows } = SAMPLE_DATASETS.users;
+  const columns = createColumnsFromRows(rows);
+  const api = { type: "api", url: "https://example.com/api", dataPath: "items" } as const;
+
+  const sources: Record<string, DataSource> = {
+    sample: { type: "sample", datasetId: "users" },
+    api,
+    paged: { ...api, paging: { totalPath: "total" } },
+  };
+  const variants: Record<string, Partial<TableAppearance>> = {
+    "": {},
+    "-search": { search: true },
+    "-no-pages": { pagination: false },
+    "-search-no-pages": { search: true, pagination: false },
+  };
+
+  for (const [name, source] of Object.entries(sources)) {
+    for (const [variant, options] of Object.entries(variants)) {
+      for (const language of ["tsx", "jsx"] as const) {
+        const dir = `${OUT_DIR}/url-state-${name}${variant}-${language}`;
+        mkdirSync(dir, { recursive: true });
+        const appearance = { ...defaultAppearance, ...options };
+        const input = { appearance, columns, rows, source, urlState: true };
+        for (const file of await generateFiles(input, language)) {
+          writeFileSync(
+            `${dir}/${file.name}`,
+            file.code
+              .replace('"@/components/data-table"', '"./data-table"')
+              .replace('"@/hooks/use-table-url-state"', '"./use-table-url-state"'),
+          );
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Types that have to stay exactly as strict as they are. The tests are added to a generated
+ * example, because its `Row`, `ApiResponse` and `col` aren't exported.
+ */
+async function writeTypeTests() {
+  // What tells the types apart comes late, so reading only the first rows would miss it.
+  const rows: Record<string, unknown>[] = Array.from({ length: 200 }, (_, index) => ({
+    id: index + 1,
+    amount: index === 120 ? "n/a" : index,
+    note: null,
+    address: index === 150 ? null : { city: "Oslo", zip: null },
+    tags: index === 160 ? ["vip", 7] : [],
+    prices: { [`day-${index}`]: index, [`week-${index}`]: null },
+    ...(index === 170 && { late: true }),
+  }));
+
+  const tests = readFileSync("scripts/doc-examples/type-tests.tsx", "utf8");
+  const api = { type: "api", url: "https://example.com/api" } as const;
+  const sources: Record<string, DataSource> = {
+    nested: {
+      ...api,
+      dataPath: "result.data.items",
+      dataKeys: ["result", "data.items"],
+      paging: { totalPath: "result.total" },
+    },
+    // The rows and the total can even share a key.
+    list: { ...api, dataPath: "", paging: { totalPath: "total" } },
+  };
+
+  for (const [name, source] of Object.entries(sources)) {
+    const dir = `${OUT_DIR}/types-${name}`;
+    mkdirSync(dir, { recursive: true });
+    const input = {
+      appearance: defaultAppearance,
+      columns: createColumnsFromRows(rows.slice(0, 1)),
+      rows,
+      source,
+    };
+    const [table, example] = await generateFiles(input, "tsx");
+    const code = example.code.replace('"@/components/data-table"', '"./data-table"');
+    writeFileSync(`${dir}/${table.name}`, table.code);
+    writeFileSync(
+      `${dir}/${example.name}`,
+      name === "nested" ? code + tests.slice(tests.indexOf("/* Tests */")) : code,
+    );
+  }
+}
+
+/** Every way to control the page, and the mistakes TypeScript should catch. */
+async function writeControlledPage() {
+  const { rows } = SAMPLE_DATASETS.users;
+  const input = {
+    columns: createColumnsFromRows(rows),
+    rows,
+    source: { type: "sample", datasetId: "users" } as const,
+  };
+
+  for (const search of [false, true]) {
+    const dir = `${OUT_DIR}/controlled-page${search ? "-search" : ""}`;
+    mkdirSync(dir, { recursive: true });
+    const appearance = { ...defaultAppearance, search };
+    const [dataTable] = await generateFiles({ appearance, ...input }, "tsx");
+    writeFileSync(`${dir}/data-table.tsx`, dataTable.code);
+    const example = readFileSync("scripts/doc-examples/controlled-page.tsx", "utf8");
+    writeFileSync(
+      `${dir}/controlled-page.tsx`,
+      example.replace('"@/components/data-table"', '"./data-table"'),
+    );
   }
 }
 

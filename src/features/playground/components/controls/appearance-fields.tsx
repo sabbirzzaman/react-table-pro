@@ -10,6 +10,7 @@ import { SegmentedControl } from "./segmented-control";
 import { SelectControl } from "./select-control";
 import { SliderControl } from "./slider-control";
 import { SwitchControl } from "./switch-control";
+import { TextControl } from "./text-control";
 
 /*
  * Controls bound to one key of the appearance store:
@@ -31,6 +32,14 @@ export function AppearanceColorField({
 }: Bound<ComponentProps<typeof ColorControl>, string>) {
   const { value, onChange } = useAppearanceField(field);
   return <ColorControl {...props} value={value as string} onChange={onChange} />;
+}
+
+export function AppearanceTextField({
+  field,
+  ...props
+}: Bound<ComponentProps<typeof TextControl>, string>) {
+  const { value, onChange } = useAppearanceField(field);
+  return <TextControl {...props} value={value as string} onChange={onChange} />;
 }
 
 export function AppearanceSliderField({

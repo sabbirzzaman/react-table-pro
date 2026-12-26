@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import {
   PIN_SHADOW_OPACITY_RANGE,
   PIN_SHADOW_SIZE_RANGE,
+  SEARCH_WIDTH_OPTIONS,
   SHADOW_COLOR_PRESETS,
 } from "../../config";
 import { getColumnTitle } from "../../lib/columns";
@@ -30,8 +31,10 @@ import { openColumn, finishOpening, usePanelStore } from "../../store/use-panel-
 import type { ColumnConfig } from "../../types";
 import {
   AppearanceColorField,
+  AppearanceSegmentedField,
   AppearanceSliderField,
   AppearanceSwitchField,
+  AppearanceTextField,
 } from "../controls/appearance-fields";
 import { ControlSection } from "../controls/control-section";
 import { ColumnEditor } from "./column-editor";
@@ -122,7 +125,36 @@ export function ColumnsPanel() {
       </ControlSection>
 
       <PinnedColumnsStyle hasPinned={columns.some((column) => column.pin !== "none")} />
+      <SearchFields />
     </div>
+  );
+}
+
+function SearchFields() {
+  const search = useAppearanceStore((state) => state.appearance.search);
+
+  return (
+    <ControlSection id="columns/search" title="Search">
+      <AppearanceSwitchField
+        field="search"
+        label="Show a search box"
+        description="Filters the rows while typing, by every column in the table"
+      />
+      {search && (
+        <>
+          <AppearanceTextField
+            field="searchPlaceholder"
+            label="Placeholder"
+            description="Shown while the box is empty. Screen readers use it as the box's name."
+          />
+          <AppearanceSegmentedField
+            field="searchWidth"
+            label="Width"
+            options={SEARCH_WIDTH_OPTIONS}
+          />
+        </>
+      )}
+    </ControlSection>
   );
 }
 

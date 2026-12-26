@@ -19,7 +19,7 @@ const when = (condition: boolean, text: string) => (condition ? text : "");
  *
  * Written as TSX — the JSX version is produced by stripping types (see format-code.ts),
  * so this is the only template to maintain. Class names come from `getTableClasses`,
- * the same function the live preview uses. Pagination and footer code is only
+ * the same function the live preview uses. Pagination, search and footer code is only
  * emitted when those options are on.
  */
 export type DataTableTemplateOptions = {
@@ -32,7 +32,7 @@ export function renderDataTable(
   { pinning }: DataTableTemplateOptions,
 ): string {
   const c = getTableClasses(appearance);
-  const paginated = appearance.pagination;
+  const { pagination: paginated, search } = appearance;
   const footer = hasFooter(appearance) ? getFooterParts(appearance, c) : null;
 
   const theme = Object.entries(getAppearanceVars(appearance, { pinning }))
@@ -47,7 +47,9 @@ import {
   CaretUpDownIcon,
   CaretUpIcon,
   CircleNotchIcon,
+  ${when(search, "MagnifyingGlassIcon,")}
   TrayIcon,
+  ${when(search, "XIcon,")}
 } from "@phosphor-icons/react";
 import {
   type ColumnDef,
@@ -57,9 +59,12 @@ import {
   type RowData,
   type SortingState,
   FlexRender,
+  ${when(search, "columnFilteringFeature,\n  constructFilterFn,")}
   createColumnHelper,
+  ${when(search, "createFilteredRowModel,")}
   ${when(paginated, "createPaginatedRowModel,")}
   createSortedRowModel,
+  ${when(search, "globalFilteringFeature,")}
   metaHelper,
   ${when(paginated, "rowPaginationFeature,")}
   rowSortingFeature,
@@ -70,7 +75,7 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { type CSSProperties, type ReactNode${when(paginated, ", useState")} } from "react";
+import { type CSSProperties, type ReactNode${when(search, ", type RefObject, useRef")}${when(paginated || search, ", useState")}${when(search, ", useTransition")} } from "react";
 
 import {
   Table,
@@ -114,7 +119,10 @@ export const dataTableFeatures = tableFeatures({
     basic: sortFn_basic,
     datetime: sortFn_datetime,
     text: sortFn_text,
-  },
+  },${when(
+    search,
+    "\n  columnFilteringFeature,\n  globalFilteringFeature,\n  filteredRowModel: createFilteredRowModel(),",
+  )}
   ${when(paginated, "rowPaginationFeature,\n  paginatedRowModel: createPaginatedRowModel(),")}
   // Column meta: className applies to header + body cells, cellClassName to body cells only.
   columnMeta: metaHelper<DataTableColumnMeta>(),
@@ -145,6 +153,15 @@ export type DataTableServerPagination = {
   total: number;
   onPageChange: (page: number) => void;
 };
+
+/** Controls the page only: the table still splits \`data\` into pages itself. */
+export type DataTablePageControl = {
+  page: number;
+  onPageChange: (page: number) => void;
+  // Server pages need both, so leaving out just one of them is a type error.
+  pageSize?: undefined;
+  total?: undefined;
+};
 `,
 )}
 type DataTableProps<TData extends RowData> = {
@@ -152,10 +169,17 @@ type DataTableProps<TData extends RowData> = {
   columns: DataTableColumnDef<TData>[];
   isLoading?: boolean;
   sorting?: SortingState;
-  onSortingChange?: OnChangeFn<SortingState>;
-  ${when(paginated, "pagination?: DataTableServerPagination;")}
+  onSortingChange?: OnChangeFn<SortingState>;${when(search, `\n  ${paginated ? "/** With server pages your API searches, so the box only shows with `onSearchChange`. */\n  " : ""}search?: string;\n  onSearchChange?: (search: string) => void;`)}
+  ${when(
+    paginated,
+    `/**
+   * Server pages, or just the page to show. Leave it out and the table keeps its own page.
+   * If you also handle \`onSortingChange\`${when(search, " or `onSearchChange`")}, go back to page 1 there.
+   */
+  pagination?: DataTableServerPagination | DataTablePageControl;`,
+  )}
   getRowId?: (row: TData, index: number) => string;
-  onRowClick?: (row: TData) => void;
+  onRowClick?: (row: TData) => void;${when(search && paginated, '\n  /** With server pages, it also replaces the "No matches" message. */')}
   emptyMessage?: ReactNode;
   className?: string;
 };
@@ -165,17 +189,23 @@ export function DataTable<TData extends RowData>({
   columns,
   isLoading = false,
   sorting,
-  onSortingChange,
+  onSortingChange,${when(search, "\n  search,\n  onSearchChange,")}
   ${when(paginated, "pagination,")}
   getRowId,
   onRowClick,
-  emptyMessage = "No data found",
+  ${search && paginated ? "emptyMessage," : 'emptyMessage = "No data found",'}
   className,
 }: DataTableProps<TData>) {
-${paginated ? renderPaginatedTable() : renderSimpleTable()}
+${when(
+  paginated,
+  `  // \`pageSize\` and not \`total\`, which can still be on its way.
+  const isServer = pagination?.pageSize !== undefined;
+
+`,
+)}${when(search, renderSearchState(paginated))}${paginated ? renderPaginatedTable(search) : renderSimpleTable(search)}
 
   const rows = table.getRowModel().rows;
-${when(paginated, `\n  const footer = (\n    ${footer?.usage}\n  );\n`)}${when(
+${when(search, renderSearchActions(paginated))}${when(paginated, `\n  const footer = (\n    ${footer?.usage}\n  );\n`)}${when(
     pinning,
     `
   // Sticky offsets for columns with meta.pin; pinned columns render first/last.
@@ -184,17 +214,18 @@ ${when(paginated, `\n  const footer = (\n    ${footer?.usage}\n  );\n`)}${when(
   )}
   return (
     <div style={theme} className={cn(${str(c.wrapper)}, className)}>
+      ${when(search, renderSearchUsage(appearance))}
       {isLoading ? (
         <DataTableLoading />
       ) : !rows.length ? (
         ${
           paginated
             ? `<>
-          <DataTableEmpty message={emptyMessage} />
+          ${renderEmptyUsage(appearance)}
           {/* A page past the end: keep the page buttons, so there is a way back. */}
-          {pagination && pagination.total > 0 && footer}
+          {table.getRowCount() > 0 && footer}
         </>`
-            : "<DataTableEmpty message={emptyMessage} />"
+            : renderEmptyUsage(appearance)
         }
       ) : (
         <>
@@ -292,7 +323,7 @@ function getAriaSort<TData extends RowData>(header: Header<DataTableFeatures, TD
   if (sorted === "desc") return "descending";
   return header.column.getCanSort() ? "none" : undefined;
 }
-${when(pinning, renderPinningSource(c))}${footer ? footer.component : ""}${when(paginated, PAGE_ITEMS_SOURCE)}
+${when(search, renderSearchSource(c))}${when(pinning, renderPinningSource(c))}${footer ? footer.component : ""}${when(paginated, PAGE_ITEMS_SOURCE)}
 function DataTableLoading() {
   return (
     <div className="flex h-56 w-full items-center justify-center gap-2 text-sm text-(--dt-text-muted)">
@@ -302,62 +333,279 @@ function DataTableLoading() {
   );
 }
 
-function DataTableEmpty({ message }: { message: ReactNode }) {
+${
+  search
+    ? `type DataTableEmptyProps = { message: ReactNode; description?: ReactNode; action?: ReactNode };
+
+function DataTableEmpty({
+  message,
+  description = "Once there is data, it will show up here.",
+  action,
+}: DataTableEmptyProps) {`
+    : "function DataTableEmpty({ message }: { message: ReactNode }) {"
+}
   return (
     <div className="flex h-56 w-full flex-col items-center justify-center gap-3 px-6 text-center">
       <div className="flex size-12 items-center justify-center rounded-full bg-(--dt-primary-soft) text-(--dt-primary)">
         <TrayIcon size={24} weight="duotone" />
       </div>
       <div className="space-y-1">
-        <p className="text-sm font-semibold">{message}</p>
+        <p className="text-sm font-semibold${when(search, " wrap-anywhere")}">{message}</p>
         <p className="max-w-xs text-sm text-(--dt-text-muted)">
-          Once there is data, it will show up here.
+          ${search ? "{description}" : "Once there is data, it will show up here."}
         </p>
       </div>
+      ${when(search, "{action}")}
     </div>
   );
 }
 `;
 }
 
-function renderSimpleTable() {
+function renderSimpleTable(search: boolean) {
   return `  const table = useTable({
     features: dataTableFeatures,
     columns,
     data: data ?? EMPTY_DATA,
     getRowId,
     // Controlled sorting is optional — without it the table sorts on its own.
-    ...(sorting ? { state: { sorting } } : {}),
-    ...(onSortingChange ? { onSortingChange } : {}),
+    ${search ? "state: { ...(sorting ? { sorting } : {}), globalFilter: query }," : "...(sorting ? { state: { sorting } } : {}),"}
+    ...(onSortingChange ? { onSortingChange } : {}),${when(search, SEARCH_OPTIONS)}
   });`;
 }
 
-function renderPaginatedTable() {
-  return `  // Pass \`pagination\` for server-side paging (data = the current page);
-  // leave it out and the table pages through \`data\` itself.
-  const [pageIndex, setPageIndex] = useState(0);
-  const paginationState: PaginationState = pagination
-    ? { pageIndex: pagination.page - 1, pageSize: pagination.pageSize }
-    : { pageIndex, pageSize: PAGE_SIZE };
+function renderPaginatedTable(search: boolean) {
+  return `  // Controlled sorting is optional — without it the table sorts on its own.
+  const [ownSorting, setOwnSorting] = useState<SortingState>([]);
+
+  // So is the page. Past the end, e.g. from an old link, it shows the last page.
+  const [ownPage, setOwnPage] = useState(1);
+  const page = pagination?.page ?? ownPage;
+  const lastPage = Math.max(1, Math.ceil((data?.length ?? 0) / PAGE_SIZE));
+  const paginationState: PaginationState = isServer
+    ? { pageIndex: page - 1, pageSize: pagination.pageSize }
+    : { pageIndex: Math.min(page, lastPage) - 1, pageSize: PAGE_SIZE };
+
+  const changePage = (next: number) => {
+    if (pagination) pagination.onPageChange(next);
+    else setOwnPage(next);
+  };
 
   const table = useTable({
     features: dataTableFeatures,
     columns,
     data: data ?? EMPTY_DATA,
     getRowId,
-    // Controlled sorting is optional — without it the table sorts on its own.
-    state: { ...(sorting ? { sorting } : {}), pagination: paginationState },
-    ...(onSortingChange ? { onSortingChange } : {}),
-    // With \`pagination\` too, rows stay in the order they arrive: your server sorts.
-    manualSorting: !!pagination && !!onSortingChange,
+    state: { sorting: sorting ?? ownSorting, ${when(search, "globalFilter: query, ")}pagination: paginationState },
+    onSortingChange: (updater) => {
+      setOwnSorting(updater);
+      // If you handle the change, you pick the page too.
+      if (onSortingChange) onSortingChange(updater);
+      else if (!isServer) changePage(1);
+    },
+    // With server pages too, rows stay in the order they arrive: your server sorts.
+    manualSorting: isServer && !!onSortingChange,${when(search, `${SEARCH_OPTIONS}\n    manualFiltering: isServer,`)}
     onPaginationChange: (updater) => {
       const next = typeof updater === "function" ? updater(paginationState) : updater;
-      if (pagination) pagination.onPageChange(next.pageIndex + 1);
-      else setPageIndex(next.pageIndex);
+      changePage(next.pageIndex + 1);
     },
-    manualPagination: !!pagination,
+    // TanStack goes back to page 1 when new rows arrive, which would undo the page you pass.
+    autoResetPageIndex: !pagination,
+    manualPagination: isServer,
     rowCount: pagination?.total,
   });`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Search                                                                     */
+/* -------------------------------------------------------------------------- */
+
+const SEARCH_OPTIONS = `
+    globalFilterFn: searchFilterFn,
+    // TanStack goes by a column's first value, and leaves out true/false and lists.
+    getColumnCanGlobalFilter: () => true,`;
+
+/** Goes before `useTable`, which needs the query. */
+function renderSearchState(paginated: boolean) {
+  return `${when(
+    paginated,
+    `  // With server pages, a search your API doesn't know about would only cover one page.
+  const hasSearch = !isServer || !!onSearchChange;
+`,
+  )}  // Controlled search is optional — without it the table searches on its own.
+  const [ownSearch, setOwnSearch] = useState("");
+  const searchText = search ?? ownSearch;
+  const query = ${paginated ? 'hasSearch ? searchText.trim() : ""' : "searchText.trim()"};
+  const searchRef = useRef<HTMLInputElement>(null);
+
+`;
+}
+
+/** Goes after `rows`. */
+function renderSearchActions(paginated: boolean) {
+  return `${when(
+    paginated,
+    `
+  // The rows from before the last key: server pages show them until the new ones arrive.
+  const [staleData, setStaleData] = useState<TData[]>();
+  const isStale = isServer && data === staleData;
+`,
+  )}
+  const changeSearch = (next: string) => {${when(paginated, "\n    setStaleData(data);")}
+    setOwnSearch(next);
+    ${
+      paginated
+        ? `if (onSearchChange) onSearchChange(next);
+    else changePage(1);`
+        : "onSearchChange?.(next);"
+    }
+  };
+  const clearSearch = () => {
+    changeSearch("");
+    // The clicked button is gone now, so keep the keyboard in the box.
+    searchRef.current?.focus();
+  };
+
+  const matchCount = ${paginated ? "table.getRowCount()" : "rows.length"};
+  const hasNoMatches =
+    query !== "" && ${
+      paginated
+        ? "matchCount === 0 && (isServer ? !emptyMessage : !!data?.length)"
+        : "!!data?.length"
+    };
+  const searchStatus = rows.length ? getMatchLabel(matchCount) : hasNoMatches ? "No matches" : "";
+`;
+}
+
+function renderSearchUsage({ pagination, searchPlaceholder }: TableAppearance) {
+  const box = `<DataTableSearch
+          value={searchText}
+          onChange={changeSearch}
+          onClear={clearSearch}
+          placeholder={${str(searchPlaceholder)}}
+          status={query && !isLoading${when(pagination, " && !isStale")} ? searchStatus : ""}
+          inputRef={searchRef}
+        />`;
+
+  return `{/* Outside the content, so it stays while the rows are replaced by a message. */}
+      ${pagination ? `{hasSearch && (${box})}` : box}`;
+}
+
+function renderEmptyUsage({ pagination, search }: TableAppearance) {
+  if (!search) return "<DataTableEmpty message={emptyMessage} />";
+  const message = pagination ? 'emptyMessage ?? "No data found"' : "emptyMessage";
+
+  const either = `hasNoMatches ? (
+            <DataTableEmpty
+              message={\`No matches for "\${query}"\`}
+              description="Check the spelling, or try fewer words."
+              action={
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  className="rounded text-sm font-medium text-(--dt-text) underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40"
+                >
+                  Clear search
+                </button>
+              }
+            />
+          ) : (
+            <DataTableEmpty message={${message}} />
+          )`;
+  // With pages it sits in a fragment, without them it's a branch of the ternary already.
+  return pagination ? `{${either}}` : either;
+}
+
+/** Copy of components/data-table/data-table-search.tsx, with this table's classes baked in. */
+function renderSearchSource(c: TableClasses) {
+  return `
+/* -------------------------------------------------------------------------- */
+/* Search: leave a column out with enableGlobalFilter: false                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * What the search looks at in a cell. Objects are left out: there is no text in them the
+ * user could have seen. List items stay on their own lines, so a match can't span two.
+ */
+function getSearchText(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (Array.isArray(value)) return value.map(getSearchText).join("\\n");
+  return typeof value === "object" ? "" : String(value).toLowerCase();
+}
+
+/** Finds the search text anywhere in a cell. Capital letters don't matter. */
+const searchFilterFn = constructFilterFn({
+  filter: (text: string, query: string) => text.includes(query),
+  resolveFilterValue: (query) => String(query).toLowerCase(),
+  resolveDataValue: getSearchText,
+});
+
+const getMatchLabel = (count: number) => \`\${count} \${count === 1 ? "match" : "matches"}\`;
+
+type DataTableSearchProps = {
+  value: string;
+  onChange: (value: string) => void;
+  onClear: () => void;
+  placeholder: string;
+  /** Read out by screen readers after a search. */
+  status: string;
+  inputRef: RefObject<HTMLInputElement | null>;
+};
+
+function DataTableSearch({
+  value,
+  onChange,
+  onClear,
+  placeholder,
+  status,
+  inputRef,
+}: DataTableSearchProps) {
+  // Typing shows at once. Redrawing the rows may take longer, and a new key interrupts it.
+  const [typed, setTyped] = useState(value);
+  const [isPending, startTransition] = useTransition();
+  const shown = isPending ? typed : value;
+
+  const change = (next: string) => {
+    setTyped(next);
+    startTransition(() => onChange(next));
+  };
+
+  return (
+    <div className=${str(c.search)}>
+      <div className=${str(c.searchBox)}>
+        <MagnifyingGlassIcon
+          size={16}
+          weight="bold"
+          className=${str(c.searchIcon)}
+        />
+        <input
+          ref={inputRef}
+          type="search"
+          value={shown}
+          onChange={(event) => change(event.target.value)}
+          placeholder={placeholder}
+          aria-label={placeholder || "Search"}
+          autoComplete="off"
+          className=${str(c.searchInput)}
+        />
+        {shown && (
+          <button
+            type="button"
+            onClick={onClear}
+            aria-label="Clear search"
+            className=${str(c.searchClear)}
+          >
+            <XIcon size={14} weight="bold" />
+          </button>
+        )}
+      </div>
+      <p role="status" className="sr-only">
+        {status}
+      </p>
+    </div>
+  );
+}
+`;
 }
 
 /* -------------------------------------------------------------------------- */

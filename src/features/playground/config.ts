@@ -2,6 +2,7 @@ import {
   type PaginationButtonShape,
   type PaginationButtonStyle,
   type RowHoverStyle,
+  type SearchWidth,
   type TableAppearance,
   type TableVariant,
   type TotalStyle,
@@ -161,6 +162,11 @@ export const PAGINATION_BUTTON_SHAPES: { value: PaginationButtonShape; label: st
   { value: "square", label: "Square" },
   { value: "rounded", label: "Rounded" },
   { value: "pill", label: "Pill" },
+];
+
+export const SEARCH_WIDTH_OPTIONS: { value: SearchWidth; label: string }[] = [
+  { value: "compact", label: "Compact" },
+  { value: "full", label: "Full" },
 ];
 
 export const TOTAL_STYLE_OPTIONS: { value: TotalStyle; label: string }[] = [

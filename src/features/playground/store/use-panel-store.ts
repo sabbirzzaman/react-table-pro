@@ -8,6 +8,7 @@ export type SectionId =
   | "data/keys"
   | "columns/list"
   | "columns/pinned"
+  | "columns/search"
   | "style/theme"
   | "style/table"
   | "style/header"

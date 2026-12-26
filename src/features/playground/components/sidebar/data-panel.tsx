@@ -328,6 +328,7 @@ function ApiPagingFields() {
   const rowCount = useDataStore((state) => state.rows.length);
   const setPaging = useDataStore((state) => state.setPaging);
   const hasPages = useAppearanceStore((state) => state.appearance.pagination);
+  const hasSearch = useAppearanceStore((state) => state.appearance.search);
   const totalId = useId();
 
   if (source.type !== "api") return null;
@@ -338,7 +339,7 @@ function ApiPagingFields() {
     <div className="space-y-4 border-t-2 pt-5">
       <SwitchControl
         label="The API sends one page at a time"
-        description={`The exported example then asks ${describeSource(source)} for each page and each sort.`}
+        description={`The exported example then asks ${describeSource(source)} for each page${hasSearch ? ", sort and search" : " and each sort"}.`}
         checked={!!paging}
         onChange={(isPaged) => setPaging(isPaged ? { totalPath: totalPaths[0] ?? "" } : null)}
       />

@@ -31,6 +31,8 @@ import {
 import { useAppearanceStore } from "../../store/use-appearance-store";
 import { useColumnsStore } from "../../store/use-columns-store";
 import { useDataStore } from "../../store/use-data-store";
+import { setUrlState, useExportStore } from "../../store/use-export-store";
+import { SwitchControl } from "../controls/switch-control";
 import { CodeBlock } from "./code-block";
 import { CopyButton } from "./copy-button";
 
@@ -46,12 +48,15 @@ const INSTALL_COMMANDS = {
 type PackageManager = keyof typeof INSTALL_COMMANDS;
 
 type Generated =
-  { state: "loading" } | { state: "error" } | { state: "ready"; files: ExportFile[] };
+  | { state: "loading" }
+  | { state: "error" }
+  | { state: "ready"; files: ExportFile[]; urlState: boolean };
 
 export function ExportDialog() {
   // Kept here so the choices are still there when the dialog opens again.
   const [language, setLanguage] = useState<ExportLanguage>("tsx");
   const [packageManager, setPackageManager] = useState<PackageManager>("pnpm");
+  const urlState = useExportStore((state) => state.urlState);
   useWarmUp();
 
   return (
@@ -68,13 +73,18 @@ export function ExportDialog() {
         <DialogHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b-2 px-5 py-4 pr-14">
           <div className="space-y-1">
             <DialogTitle className="text-xl leading-tight type-display">Export code</DialogTitle>
-            <DialogDescription>Three steps to put this table in your project.</DialogDescription>
+            <DialogDescription>
+              {urlState ? "Four" : "Three"} steps to put this table in your project.
+            </DialogDescription>
           </div>
           <Choice
             label="Language"
             value={language}
             onChange={setLanguage}
-            options={{ tsx: "TypeScript", jsx: "JavaScript" }}
+            options={[
+              ["tsx", "TypeScript"],
+              ["jsx", "JavaScript"],
+            ]}
           />
         </DialogHeader>
         {/* A new language starts over: new files, no steps done yet. */}
@@ -98,85 +108,129 @@ type ExportStepsProps = {
 /** Mounted only while the dialog is open, so code is generated on demand. */
 function ExportSteps({ language, packageManager, onPackageManagerChange }: ExportStepsProps) {
   const [generated, retry] = useGeneratedFiles(language);
-  const [shownFile, setShownFile] = useState<"table" | "example">("table");
-  const [done, setDone] = useState({ install: "", table: false, example: false });
+  const [chosenFile, setShownFile] = useState<ExportFile["id"]>("table");
+  const [done, setDone] = useState({ install: "", table: false, urlState: false, example: false });
 
+  const urlState = useExportStore((state) => state.urlState);
+  const hasPages = useAppearanceStore((state) => state.appearance.pagination);
+  const hasSearch = useAppearanceStore((state) => state.appearance.search);
   const isPaged = hasPagedExample(
     useAppearanceStore((state) => state.appearance),
     useDataStore((state) => state.source),
   );
 
   const files = generated.state === "ready" ? generated.files : [];
-  const [table, example] = files;
-  const shown = shownFile === "table" ? table : example;
+  const getFile = (id: ExportFile["id"]) => files.find((file) => file.id === id);
+  const shownFile = chosenFile === "urlState" && !urlState ? "example" : chosenFile;
+  const shown = getFile(shownFile);
+  const hookName = `use-table-url-state.${language === "tsx" ? "ts" : "js"}`;
   const command = INSTALL_COMMANDS[packageManager];
 
   return (
     <div className="min-h-0 flex-1 max-md:overflow-y-auto md:grid md:grid-cols-[21rem_minmax(0,1fr)] lg:grid-cols-[24rem_minmax(0,1fr)]">
-      <ol className="divide-y-2 max-md:border-b-2 md:min-h-0 md:overflow-y-auto md:border-r-2">
-        <Step number={1} title="Install the packages" isDone={done.install === command}>
-          <Choice
-            label="Package manager"
-            value={packageManager}
-            onChange={onPackageManagerChange}
-            options={{ pnpm: "pnpm", npm: "npm", yarn: "yarn", bun: "bun" }}
-          />
-          <code className="block border-2 bg-muted px-3 py-2 font-mono text-xs leading-relaxed wrap-break-word">
-            {command}
-          </code>
-          <p className="text-xs text-muted-foreground">
-            Run it in your project folder. Needs Tailwind CSS v4 and shadcn/ui. If you don&apos;t
-            have shadcn/ui yet, run <Code>npx shadcn@latest init</Code> first.
-          </p>
-          <CopyButton
-            text={command}
-            label="Copy command"
-            onCopied={() => setDone((steps) => ({ ...steps, install: command }))}
-          />
-        </Step>
-
-        <Step number={2} title="Add the table" isDone={done.table}>
-          <p>
-            Save it as <Code>components/data-table.{language}</Code>
-          </p>
-          <p className="text-xs text-muted-foreground">
-            The reusable table with your style. If your project has a <Code>src</Code> folder, put{" "}
-            <Code>components</Code> inside it.
-          </p>
-          <FileActions
-            file={table}
-            onDone={() => {
-              setDone((steps) => ({ ...steps, table: true }));
-              setShownFile("table");
+      <div className="max-md:border-b-2 md:min-h-0 md:overflow-y-auto md:border-r-2">
+        <div className="border-b-2 px-5 py-4">
+          <SwitchControl
+            label={`Keep ${listParts(hasPages, hasSearch)} in the link`}
+            description="A refresh or a shared link then opens the same view. Adds one file."
+            checked={urlState}
+            onChange={(checked) => {
+              setUrlState(checked);
+              // This file is a different one now.
+              setDone((steps) => ({ ...steps, urlState: false, example: false }));
             }}
           />
-        </Step>
-
-        <Step number={3} title="Add the example" isDone={done.example}>
-          <p>
-            Save it as <Code>components/example-table.{language}</Code>
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Your columns and data. Import <Code>ExampleTable</Code> from this file and put{" "}
-            <Code>{"<ExampleTable />"}</Code> on any page.
-          </p>
-          {isPaged && (
-            <p className="text-xs">
-              <strong className="font-semibold">
-                Check the names in <Code>buildUrl</Code>.
-              </strong>{" "}
-              Every API has its own for the page, the page size and the sort.
+        </div>
+        <ol className="divide-y-2">
+          <Step number={1} title="Install the packages" isDone={done.install === command}>
+            <Choice
+              label="Package manager"
+              value={packageManager}
+              onChange={onPackageManagerChange}
+              options={[
+                ["pnpm", "pnpm"],
+                ["npm", "npm"],
+                ["yarn", "yarn"],
+                ["bun", "bun"],
+              ]}
+            />
+            <code className="block border-2 bg-muted px-3 py-2 font-mono text-xs leading-relaxed wrap-break-word">
+              {command}
+            </code>
+            <p className="text-xs text-muted-foreground">
+              Run it in your project folder. Needs Tailwind CSS v4 and shadcn/ui. If you don&apos;t
+              have shadcn/ui yet, run <Code>npx shadcn@latest init</Code> first.
             </p>
+            <CopyButton
+              text={command}
+              label="Copy command"
+              onCopied={() => setDone((steps) => ({ ...steps, install: command }))}
+            />
+          </Step>
+
+          <Step number={2} title="Add the table" isDone={done.table}>
+            <p>
+              Save it as <Code>components/data-table.{language}</Code>
+            </p>
+            <p className="text-xs text-muted-foreground">
+              The reusable table with your style. If your project has a <Code>src</Code> folder, put{" "}
+              <Code>components</Code> inside it.
+            </p>
+            <FileActions
+              file={getFile("table")}
+              onDone={() => {
+                setDone((steps) => ({ ...steps, table: true }));
+                setShownFile("table");
+              }}
+            />
+          </Step>
+
+          {urlState && (
+            <Step number={3} title="Add the hook for the link" isDone={done.urlState}>
+              <p>
+                Save it as <Code>hooks/{hookName}</Code>
+              </p>
+              <p className="text-xs text-muted-foreground">
+                It goes next to <Code>components</Code>. The example uses it, and so can your other
+                tables.
+              </p>
+              <FileActions
+                file={getFile("urlState")}
+                onDone={() => {
+                  setDone((steps) => ({ ...steps, urlState: true }));
+                  setShownFile("urlState");
+                }}
+              />
+            </Step>
           )}
-          <FileActions
-            file={example}
-            onDone={() => {
-              setDone((steps) => ({ ...steps, example: true }));
-              setShownFile("example");
-            }}
-          />
-        </Step>
-      </ol>
+
+          <Step number={urlState ? 4 : 3} title="Add the example" isDone={done.example}>
+            <p>
+              Save it as <Code>components/example-table.{language}</Code>
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Your columns and data. Import <Code>ExampleTable</Code> from this file and put{" "}
+              <Code>{"<ExampleTable />"}</Code> on any page.
+            </p>
+            {isPaged && (
+              <p className="text-xs">
+                <strong className="font-semibold">
+                  Check the names in <Code>buildUrl</Code>.
+                </strong>{" "}
+                Every API has its own for the page, the page size
+                {hasSearch ? ", the sort and the search" : " and the sort"}.
+              </p>
+            )}
+            <FileActions
+              file={getFile("example")}
+              onDone={() => {
+                setDone((steps) => ({ ...steps, example: true }));
+                setShownFile("example");
+              }}
+            />
+          </Step>
+        </ol>
+      </div>
 
       <div className="flex min-w-0 flex-col md:min-h-0">
         {generated.state === "error" ? (
@@ -188,10 +242,11 @@ function ExportSteps({ language, packageManager, onPackageManagerChange }: Expor
                 label="File to show"
                 value={shownFile}
                 onChange={setShownFile}
-                options={{
-                  table: `data-table.${language}`,
-                  example: `example-table.${language}`,
-                }}
+                options={[
+                  ["table", `data-table.${language}`],
+                  ...(urlState ? [["urlState", hookName] as const] : []),
+                  ["example", `example-table.${language}`],
+                ]}
               />
             </div>
             {/* Focusable, so the keyboard can scroll it. A new key starts at the top. */}
@@ -234,15 +289,17 @@ function useGeneratedFiles(language: ExportLanguage): [Generated, retry: () => v
   const columns = useColumnsStore((state) => state.columns);
   const rows = useDataStore((state) => state.rows);
   const source = useDataStore((state) => state.source);
+  const urlState = useExportStore((state) => state.urlState);
 
   const [generated, setGenerated] = useState<Generated>({ state: "loading" });
   const [attempt, setAttempt] = useState(1);
 
   useEffect(() => {
     let cancelled = false;
-    generateFiles({ appearance, columns, rows, source }, language, formatInWorker).then(
+    const input = { appearance, columns, rows, source, urlState };
+    generateFiles(input, language, formatInWorker).then(
       (files) => {
-        if (!cancelled) setGenerated({ state: "ready", files });
+        if (!cancelled) setGenerated({ state: "ready", files, urlState });
       },
       (error: unknown) => {
         console.error("Generating the export failed", error);
@@ -252,14 +309,22 @@ function useGeneratedFiles(language: ExportLanguage): [Generated, retry: () => v
     return () => {
       cancelled = true;
     };
-  }, [appearance, columns, rows, source, language, attempt]);
+  }, [appearance, columns, rows, source, urlState, language, attempt]);
 
   const retry = () => {
     setGenerated({ state: "loading" });
     setAttempt((count) => count + 1);
   };
 
-  return [generated, retry];
+  // The switch can change while the dialog is open. Never offer the files from before that.
+  const isOld = generated.state === "ready" && generated.urlState !== urlState;
+  return [isOld ? { state: "loading" } : generated, retry];
+}
+
+/** What the link can hold: "page, sort and search", or less if the table doesn't have them. */
+function listParts(hasPages: boolean, hasSearch: boolean) {
+  if (hasPages) return hasSearch ? "page, sort and search" : "page and sort";
+  return hasSearch ? "sort and search" : "the sort";
 }
 
 type StepProps = { number: number; title: string; isDone: boolean; children: ReactNode };
@@ -335,7 +400,8 @@ type ChoiceProps<T extends string> = {
   label: string;
   value: T;
   onChange: (value: T) => void;
-  options: Record<T, string>;
+  /** Pairs of a value and its label. */
+  options: readonly (readonly [T, string])[];
 };
 
 /** Small segmented control. One option is always selected. */
@@ -350,9 +416,9 @@ function Choice<T extends string>({ label, value, onChange, options }: ChoicePro
       value={value}
       onValueChange={(next) => next && onChange(next as T)}
     >
-      {(Object.keys(options) as T[]).map((option) => (
+      {options.map(([option, name]) => (
         <ToggleGroupItem key={option} value={option}>
-          {options[option]}
+          {name}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

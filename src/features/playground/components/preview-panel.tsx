@@ -1,7 +1,7 @@
 "use client";
 
 import { DesktopIcon, DeviceMobileIcon, DeviceTabletIcon } from "@phosphor-icons/react";
-import { type MouseEvent, useMemo, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useMemo, useState } from "react";
 
 import { DataTable } from "@/components/data-table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -67,15 +67,18 @@ export function PreviewPanel() {
 
   const hasRows = !isLoading && data.length > 0;
   const isEditing = clickMode === "edit" && hasRows;
-  const clickHint = CLICK_MODES.find((mode) => mode.value === clickMode)?.hint;
+  const modeHint = CLICK_MODES.find((mode) => mode.value === clickMode)?.hint;
+  const clickHint =
+    appearance.search && clickMode === "try" ? `${modeHint}, or type in the search box` : modeHint;
 
   const handleEditClick = (event: MouseEvent) => {
+    const target = getPreviewTarget(event.target as Element, columnConfigs);
+    // Nothing to open. That leaves "Clear search", which should just work.
+    if (!target) return;
     // Keeps the click from sorting or changing the page.
     event.preventDefault();
     event.stopPropagation();
 
-    const target = getPreviewTarget(event.target as Element, columnConfigs);
-    if (!target) return;
     // Enter and Space arrive as clicks without a click count.
     const options = { focus: event.detail === 0 };
     if ("columnId" in target) openColumnSettings(target.columnId, options);
@@ -85,6 +88,15 @@ export function PreviewPanel() {
     requestAnimationFrame(() =>
       target.element.scrollIntoView({ block: "nearest", inline: "nearest" }),
     );
+  };
+
+  // The search box is the one part that isn't a button: a press puts the cursor in it, and
+  // Enter doesn't click it.
+  const handleEditPress = (event: MouseEvent) => {
+    if (event.target instanceof HTMLInputElement) event.preventDefault();
+  };
+  const handleEditKey = (event: KeyboardEvent) => {
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.target.click();
   };
 
   return (
@@ -163,7 +175,7 @@ export function PreviewPanel() {
         caption={
           hasRows &&
           (isCapped
-            ? `${clickHint}. Showing the first ${PREVIEW_ROW_LIMIT} of ${rows.length} rows.`
+            ? `${clickHint}. ${appearance.search ? "Showing and searching" : "Showing"} the first ${PREVIEW_ROW_LIMIT} of ${rows.length} rows.`
             : clickHint)
         }
       >
@@ -172,6 +184,8 @@ export function PreviewPanel() {
           <div
             className={cn("table-scope", isEditing && "**:cursor-pointer")}
             onClickCapture={isEditing ? handleEditClick : undefined}
+            onMouseDownCapture={isEditing ? handleEditPress : undefined}
+            onKeyDownCapture={isEditing ? handleEditKey : undefined}
           >
             <DataTable
               data={data}

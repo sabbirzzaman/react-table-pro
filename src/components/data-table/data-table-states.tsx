@@ -10,12 +10,33 @@ export function DataTableLoading({ children = "Loading..." }: { children?: React
   );
 }
 
+/** There is data, but none of it matches the search. */
+export function DataTableNoMatches({ query, onClear }: { query: string; onClear: () => void }) {
+  return (
+    <DataTableEmpty
+      title={`No matches for "${query}"`}
+      description="Check the spelling, or try fewer words."
+      action={
+        <button
+          type="button"
+          onClick={onClear}
+          className="rounded text-sm font-medium text-(--dt-text) underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40"
+        >
+          Clear search
+        </button>
+      }
+    />
+  );
+}
+
 export function DataTableEmpty({
   title = "No data found",
   description = "Once there is data, it will show up here.",
+  action,
 }: {
   title?: ReactNode;
   description?: ReactNode;
+  action?: ReactNode;
 }) {
   return (
     <div className="flex h-56 w-full flex-col items-center justify-center gap-3 px-6 text-center">
@@ -23,9 +44,10 @@ export function DataTableEmpty({
         <TrayIcon size={24} weight="duotone" />
       </div>
       <div className="space-y-1">
-        <p className="text-sm font-semibold">{title}</p>
+        <p className="text-sm font-semibold wrap-anywhere">{title}</p>
         <p className="max-w-xs text-sm text-(--dt-text-muted)">{description}</p>
       </div>
+      {action}
     </div>
   );
 }
