@@ -1,0 +1,1 @@
+React Table Pro: design your data table, copy the code. A sample orders table next to the four builder steps: Data, Columns, Style and Footer.
