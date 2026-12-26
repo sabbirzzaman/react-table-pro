@@ -1,4 +1,9 @@
-export { DataTable, type DataTableProps, type DataTableServerPagination } from "./data-table";
+export {
+  DataTable,
+  type DataTableProps,
+  type DataTablePageControl,
+  type DataTableServerPagination,
+} from "./data-table";
 export { DataTableFooter } from "./data-table-footer";
 export {
   type ColumnPin,

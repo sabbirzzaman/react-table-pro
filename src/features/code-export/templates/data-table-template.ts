@@ -153,6 +153,15 @@ export type DataTableServerPagination = {
   total: number;
   onPageChange: (page: number) => void;
 };
+
+/** Controls the page only: the table still splits \`data\` into pages itself. */
+export type DataTablePageControl = {
+  page: number;
+  onPageChange: (page: number) => void;
+  // Server pages need both, so leaving out just one of them is a type error.
+  pageSize?: undefined;
+  total?: undefined;
+};
 `,
 )}
 type DataTableProps<TData extends RowData> = {
@@ -160,10 +169,17 @@ type DataTableProps<TData extends RowData> = {
   columns: DataTableColumnDef<TData>[];
   isLoading?: boolean;
   sorting?: SortingState;
-  onSortingChange?: OnChangeFn<SortingState>;${when(search, `\n  ${paginated ? "/** With `pagination` your API searches, so the box only shows with `onSearchChange`. */\n  " : ""}search?: string;\n  onSearchChange?: (search: string) => void;`)}
-  ${when(paginated, "pagination?: DataTableServerPagination;")}
+  onSortingChange?: OnChangeFn<SortingState>;${when(search, `\n  ${paginated ? "/** With server pages your API searches, so the box only shows with `onSearchChange`. */\n  " : ""}search?: string;\n  onSearchChange?: (search: string) => void;`)}
+  ${when(
+    paginated,
+    `/**
+   * Server pages, or just the page to show. Leave it out and the table keeps its own page.
+   * If you also handle \`onSortingChange\`${when(search, " or `onSearchChange`")}, go back to page 1 there.
+   */
+  pagination?: DataTableServerPagination | DataTablePageControl;`,
+  )}
   getRowId?: (row: TData, index: number) => string;
-  onRowClick?: (row: TData) => void;${when(search && paginated, '\n  /** With `pagination`, it also replaces the "No matches" message. */')}
+  onRowClick?: (row: TData) => void;${when(search && paginated, '\n  /** With server pages, it also replaces the "No matches" message. */')}
   emptyMessage?: ReactNode;
   className?: string;
 };
@@ -180,7 +196,13 @@ export function DataTable<TData extends RowData>({
   ${search && paginated ? "emptyMessage," : 'emptyMessage = "No data found",'}
   className,
 }: DataTableProps<TData>) {
-${when(search, renderSearchState(paginated))}${paginated ? renderPaginatedTable(search) : renderSimpleTable(search)}
+${when(
+  paginated,
+  `  // \`pageSize\` and not \`total\`, which can still be on its way.
+  const isServer = pagination?.pageSize !== undefined;
+
+`,
+)}${when(search, renderSearchState(paginated))}${paginated ? renderPaginatedTable(search) : renderSimpleTable(search)}
 
   const rows = table.getRowModel().rows;
 ${when(search, renderSearchActions(paginated))}${when(paginated, `\n  const footer = (\n    ${footer?.usage}\n  );\n`)}${when(
@@ -201,7 +223,7 @@ ${when(search, renderSearchActions(paginated))}${when(paginated, `\n  const foot
             ? `<>
           ${renderEmptyUsage(appearance)}
           {/* A page past the end: keep the page buttons, so there is a way back. */}
-          {pagination && pagination.total > 0 && footer}
+          {table.getRowCount() > 0 && footer}
         </>`
             : renderEmptyUsage(appearance)
         }
@@ -353,29 +375,43 @@ function renderSimpleTable(search: boolean) {
 }
 
 function renderPaginatedTable(search: boolean) {
-  return `  // Pass \`pagination\` for server-side paging (data = the current page);
-  // leave it out and the table pages through \`data\` itself.
-  const [pageIndex, setPageIndex] = useState(0);
-  const paginationState: PaginationState = pagination
-    ? { pageIndex: pagination.page - 1, pageSize: pagination.pageSize }
-    : { pageIndex, pageSize: PAGE_SIZE };
+  return `  // Controlled sorting is optional — without it the table sorts on its own.
+  const [ownSorting, setOwnSorting] = useState<SortingState>([]);
+
+  // So is the page. Past the end, e.g. from an old link, it shows the last page.
+  const [ownPage, setOwnPage] = useState(1);
+  const page = pagination?.page ?? ownPage;
+  const lastPage = Math.max(1, Math.ceil((data?.length ?? 0) / PAGE_SIZE));
+  const paginationState: PaginationState = isServer
+    ? { pageIndex: page - 1, pageSize: pagination.pageSize }
+    : { pageIndex: Math.min(page, lastPage) - 1, pageSize: PAGE_SIZE };
+
+  const changePage = (next: number) => {
+    if (pagination) pagination.onPageChange(next);
+    else setOwnPage(next);
+  };
 
   const table = useTable({
     features: dataTableFeatures,
     columns,
     data: data ?? EMPTY_DATA,
     getRowId,
-    // Controlled sorting is optional — without it the table sorts on its own.
-    state: { ...(sorting ? { sorting } : {}), ${when(search, "globalFilter: query, ")}pagination: paginationState },
-    ...(onSortingChange ? { onSortingChange } : {}),
-    // With \`pagination\` too, rows stay in the order they arrive: your server sorts.
-    manualSorting: !!pagination && !!onSortingChange,${when(search, `${SEARCH_OPTIONS}\n    manualFiltering: !!pagination,`)}
+    state: { sorting: sorting ?? ownSorting, ${when(search, "globalFilter: query, ")}pagination: paginationState },
+    onSortingChange: (updater) => {
+      setOwnSorting(updater);
+      // If you handle the change, you pick the page too.
+      if (onSortingChange) onSortingChange(updater);
+      else if (!isServer) changePage(1);
+    },
+    // With server pages too, rows stay in the order they arrive: your server sorts.
+    manualSorting: isServer && !!onSortingChange,${when(search, `${SEARCH_OPTIONS}\n    manualFiltering: isServer,`)}
     onPaginationChange: (updater) => {
       const next = typeof updater === "function" ? updater(paginationState) : updater;
-      if (pagination) pagination.onPageChange(next.pageIndex + 1);
-      else setPageIndex(next.pageIndex);
+      changePage(next.pageIndex + 1);
     },
-    manualPagination: !!pagination,
+    // TanStack goes back to page 1 when new rows arrive, which would undo the page you pass.
+    autoResetPageIndex: !pagination,
+    manualPagination: isServer,
     rowCount: pagination?.total,
   });`;
 }
@@ -394,7 +430,7 @@ function renderSearchState(paginated: boolean) {
   return `${when(
     paginated,
     `  // With server pages, a search your API doesn't know about would only cover one page.
-  const hasSearch = !pagination || !!onSearchChange;
+  const hasSearch = !isServer || !!onSearchChange;
 `,
   )}  // Controlled search is optional — without it the table searches on its own.
   const [ownSearch, setOwnSearch] = useState("");
@@ -412,13 +448,17 @@ function renderSearchActions(paginated: boolean) {
     `
   // The rows from before the last key: server pages show them until the new ones arrive.
   const [staleData, setStaleData] = useState<TData[]>();
-  const isStale = !!pagination && data === staleData;
+  const isStale = isServer && data === staleData;
 `,
   )}
   const changeSearch = (next: string) => {${when(paginated, "\n    setStaleData(data);")}
     setOwnSearch(next);
-    onSearchChange?.(next);
-    ${when(paginated, "// With server pages, your `onSearchChange` picks the page.\n    setPageIndex(0);")}
+    ${
+      paginated
+        ? `if (onSearchChange) onSearchChange(next);
+    else changePage(1);`
+        : "onSearchChange?.(next);"
+    }
   };
   const clearSearch = () => {
     changeSearch("");
@@ -430,7 +470,7 @@ function renderSearchActions(paginated: boolean) {
   const hasNoMatches =
     query !== "" && ${
       paginated
-        ? "(pagination ? !emptyMessage && pagination.total === 0 : !!data?.length)"
+        ? "matchCount === 0 && (isServer ? !emptyMessage : !!data?.length)"
         : "!!data?.length"
     };
   const searchStatus = rows.length ? getMatchLabel(matchCount) : hasNoMatches ? "No matches" : "";

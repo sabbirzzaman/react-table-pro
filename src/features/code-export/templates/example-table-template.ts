@@ -158,15 +158,22 @@ function getDataKeys(source: ApiSource) {
   return source.dataKeys ?? source.dataPath.split(".").filter(Boolean);
 }
 
-function renderComponent(source: DataSource, rowIdProp: string): string {
+const URL_STATE_HOOK = `  // The view comes from the link, and every change goes back into it.
+  const { tableProps } = useTableUrlState({ columns });
+`;
+
+function renderComponent(source: DataSource, rowIdProp: string, urlState: boolean): string {
+  const tableProps = urlState ? " {...tableProps}" : "";
+  const hook = urlState ? `${URL_STATE_HOOK}\n` : "";
+
   if (source.type !== "api") {
     return `export function ExampleTable() {
-  return <DataTable data={data} columns={columns}${rowIdProp} />;
+${hook}  return <DataTable${tableProps} data={data} columns={columns}${rowIdProp} />;
 }`;
   }
 
   return `export function ExampleTable() {
-  const [data, setData] = useState<Row[]>([]);
+${hook}  const [data, setData] = useState<Row[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [hasFailed, setHasFailed] = useState(false);
 
@@ -184,7 +191,7 @@ function renderComponent(source: DataSource, rowIdProp: string): string {
   }, []);
 
   return (
-    <DataTable
+    <DataTable${tableProps}
       data={data}
       columns={columns}
       isLoading={isLoading}
@@ -195,18 +202,25 @@ function renderComponent(source: DataSource, rowIdProp: string): string {
 }
 
 /** The request side of an example that asks for one page at a time. */
-function renderBuildUrl({ pageSize, search }: TableAppearance): string {
+function renderBuildUrl({ pageSize, search }: TableAppearance, urlState: boolean): string {
   const comment = search
     ? "The address of one page of the search results, in the order the user picked."
     : "The address of one page, in the order the user picked.";
 
+  const type = urlState ? "TableView" : "PageRequest";
+  const parameters = search
+    ? `{ page, sorting, search }: ${type}`
+    : urlState
+      ? `{ page, sorting }: ${type}`
+      : "page: number, sorting: SortingState";
+
   return `const PAGE_SIZE = ${pageSize};
-${search ? "/** How long to wait (ms) after the last key before asking the API. */\nconst SEARCH_DELAY = 300;\n" : ""}
+${search && !urlState ? "/** How long to wait (ms) after the last key before asking the API. */\nconst SEARCH_DELAY = 300;\n" : ""}
 /**
  * ${comment}
  * Every API has its own names for these parameters: change them to match yours.
  */
-function buildUrl(${search ? "{ page, sorting, search }: PageRequest" : "page: number, sorting: SortingState"}) {
+function buildUrl(${parameters}) {
   const url = new URL(API_URL);
   url.searchParams.set("page", String(page)); // the first page is 1
   url.searchParams.set("limit", String(PAGE_SIZE));
@@ -224,7 +238,7 @@ ${search ? '  if (search.trim()) url.searchParams.set("search", search.trim());\
 function renderPagedComponent(
   { search }: TableAppearance,
   source: PagedSource,
-  rowIdProp: string,
+  { rowIdProp, urlState }: { rowIdProp: string; urlState: boolean },
 ): string {
   const { totalPath } = source.paging;
   const totalKeys =
@@ -247,7 +261,7 @@ function renderPagedComponent(
         setAnswer({ request, rows: ${rows}, total, hasFailed: false });
       })`;
 
-  const load = `fetch(buildUrl(${search ? "request" : "request.page, request.sorting"}), { signal: controller.signal })
+  const load = `fetch(buildUrl(${search || urlState ? "request" : "request.page, request.sorting"}), { signal: controller.signal })
       ${read}
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -255,6 +269,8 @@ function renderPagedComponent(
         // Keeps the total, so the page buttons stay.
         setAnswer((last) => ({ request, rows: [], total: last?.total ?? 0, hasFailed: true }));
       });`;
+
+  if (urlState) return renderPagedUrlComponent({ search, load, rowIdProp });
 
   const effect = search
     ? `const load = () => {
@@ -326,8 +342,77 @@ export function ExampleTable() {
 }`;
 }
 
+/** The same, but the link says what to ask for, so there is no state for it here. */
+function renderPagedUrlComponent({
+  search,
+  load,
+  rowIdProp,
+}: {
+  search: boolean;
+  load: string;
+  rowIdProp: string;
+}): string {
+  return `type PageRequest = TableView & { attempt: number };
+type PageAnswer = { request: PageRequest; rows: Row[]; total: number; hasFailed: boolean };
+
+export function ExampleTable() {
+  // The page and sorting${search ? " (and the search, once the typing stops)" : ""} come from the link.
+  const { view, tableProps } = useTableUrlState({ columns });
+  const [attempt, setAttempt] = useState(1);
+  const [answer, setAnswer] = useState<PageAnswer | null>(null);
+  const request = useMemo(() => ({ ...view, attempt }), [view, attempt]);
+
+  useEffect(() => {
+    // A new request cancels the one before it, so a slow page 2 can't replace page 3.
+    const controller = new AbortController();
+
+    const load = () => {
+      ${load}
+    };
+    // The link is read right after the first render. Waiting for it saves a request for page 1.
+    const timer = setTimeout(load);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [request]);
+
+  // The old rows stay, faded, until the new ones are here.
+  const isUpdating =
+    answer !== null && (answer.request !== request${search ? " || tableProps.search !== view.search" : ""});
+
+  return (
+    <DataTable
+      {...tableProps}
+      data={answer?.rows}
+      columns={columns}
+      isLoading={!answer}
+      className={isUpdating ? "opacity-60" : undefined}
+      emptyMessage={
+        answer?.hasFailed ? (
+          <span role="alert">
+            The data couldn&apos;t be loaded.{" "}
+            <button type="button" className="underline" onClick={() => setAttempt(attempt + 1)}>
+              Try again
+            </button>
+          </span>
+        ) : undefined
+      }${rowIdProp}
+      pagination={{ ...tableProps.pagination, pageSize: PAGE_SIZE, total: answer?.total ?? 0 }}
+    />
+  );
+}`;
+}
+
 /** Source of the exported `example-table.tsx`: row type, columns, data and usage. */
-export function renderExampleTable({ appearance, columns, rows, source }: ExportInput): string {
+export function renderExampleTable({
+  appearance,
+  columns,
+  rows,
+  source,
+  urlState = false,
+}: ExportInput): string {
   const googleFonts = [
     ...new Set(columns.map((column) => getFontOption(column.fontFamily).googleFont)),
   ].filter(Boolean);
@@ -343,8 +428,8 @@ export function renderExampleTable({ appearance, columns, rows, source }: Export
 
   return `"use client";
 
-${googleFonts.length ? `// Fonts used: ${googleFonts.join(", ")} — load them in your app (next/font or Google Fonts).\n\n` : ""}${isPaged ? 'import type { SortingState } from "@tanstack/react-table";\n' : ""}${source.type === "api" ? 'import { useEffect, useState } from "react";\n\n' : ""}import { DataTable, createDataTableColumnHelper } from "@/components/data-table";
-
+${googleFonts.length ? `// Fonts used: ${googleFonts.join(", ")} — load them in your app (next/font or Google Fonts).\n\n` : ""}${isPaged && !urlState ? 'import type { SortingState } from "@tanstack/react-table";\n' : ""}${source.type === "api" ? `import { useEffect, ${isPaged && urlState ? "useMemo, " : ""}useState } from "react";\n\n` : ""}import { DataTable, createDataTableColumnHelper } from "@/components/data-table";
+${urlState ? `import { ${isPaged ? "type TableView, " : ""}useTableUrlState } from "@/hooks/use-table-url-state";\n` : ""}
 type Row = ${inferRowType(rows)};
 
 ${formatCell}const col = createDataTableColumnHelper<Row>();
@@ -357,8 +442,8 @@ ${renderColumns(columns, rows, { formatted, isPaged })}
 ${renderData(source, rows)}
 ${
   isPaged
-    ? `${renderBuildUrl(appearance)}\n\n${renderPagedComponent(appearance, source, rowIdProp)}`
-    : `\n${renderComponent(source, rowIdProp)}`
+    ? `${renderBuildUrl(appearance, urlState)}\n\n${renderPagedComponent(appearance, source, { rowIdProp, urlState })}`
+    : `\n${renderComponent(source, rowIdProp, urlState)}`
 }
 `;
 }

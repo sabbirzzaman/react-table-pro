@@ -84,6 +84,8 @@ for (const [index, datasetId] of SAMPLE_DATASET_IDS.entries()) {
 
 await writeDottedKeys();
 await writePagedApi();
+await writeControlledPage();
+await writeUrlState();
 await writeDocsExample();
 
 console.log(`Generated export fixtures in ${OUT_DIR}`);
@@ -158,6 +160,67 @@ async function writePagedApi() {
         }
       }
     }
+  }
+}
+
+/** The view in the link: every set of features, with rows in the browser and page by page. */
+async function writeUrlState() {
+  const { rows } = SAMPLE_DATASETS.users;
+  const columns = createColumnsFromRows(rows);
+  const api = { type: "api", url: "https://example.com/api", dataPath: "items" } as const;
+
+  const sources: Record<string, DataSource> = {
+    sample: { type: "sample", datasetId: "users" },
+    api,
+    paged: { ...api, paging: { totalPath: "total" } },
+  };
+  const variants: Record<string, Partial<TableAppearance>> = {
+    "": {},
+    "-search": { search: true },
+    "-no-pages": { pagination: false },
+    "-search-no-pages": { search: true, pagination: false },
+  };
+
+  for (const [name, source] of Object.entries(sources)) {
+    for (const [variant, options] of Object.entries(variants)) {
+      for (const language of ["tsx", "jsx"] as const) {
+        const dir = `${OUT_DIR}/url-state-${name}${variant}-${language}`;
+        mkdirSync(dir, { recursive: true });
+        const appearance = { ...defaultAppearance, ...options };
+        const input = { appearance, columns, rows, source, urlState: true };
+        for (const file of await generateFiles(input, language)) {
+          writeFileSync(
+            `${dir}/${file.name}`,
+            file.code
+              .replace('"@/components/data-table"', '"./data-table"')
+              .replace('"@/hooks/use-table-url-state"', '"./use-table-url-state"'),
+          );
+        }
+      }
+    }
+  }
+}
+
+/** Every way to control the page, and the mistakes TypeScript should catch. */
+async function writeControlledPage() {
+  const { rows } = SAMPLE_DATASETS.users;
+  const input = {
+    columns: createColumnsFromRows(rows),
+    rows,
+    source: { type: "sample", datasetId: "users" } as const,
+  };
+
+  for (const search of [false, true]) {
+    const dir = `${OUT_DIR}/controlled-page${search ? "-search" : ""}`;
+    mkdirSync(dir, { recursive: true });
+    const appearance = { ...defaultAppearance, search };
+    const [dataTable] = await generateFiles({ appearance, ...input }, "tsx");
+    writeFileSync(`${dir}/data-table.tsx`, dataTable.code);
+    const example = readFileSync("scripts/doc-examples/controlled-page.tsx", "utf8");
+    writeFileSync(
+      `${dir}/controlled-page.tsx`,
+      example.replace('"@/components/data-table"', '"./data-table"'),
+    );
   }
 }
 

@@ -217,10 +217,13 @@ Everything is saved in your browser and restored when you come back. API and pas
 2. **Add the table.** Copy or download `data-table`, and save it in your `components` folder.
 3. **Add the example.** Do the same with `example-table`, then put `<ExampleTable />` on a page.
 
-| File                         | Contents                                                                                                                                                                    |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data-table.tsx` / `.jsx`    | The reusable component: your theme, TanStack setup, the `DataTable` component, the column helper, and the footer and pinning code if you use them.                          |
-| `example-table.tsx` / `.jsx` | A row type worked out from your data (TypeScript only), your columns, and your data, either embedded (sample or JSON) or fetched from your API, shown with `<DataTable />`. |
+Turn on **Keep page, sort and search in the link** above the steps if a refresh or a shared link should open the same view. The switch only names what your table has, so without a search box it says **Keep page and sort in the link**. It adds a step for one more file, which goes in your `hooks` folder. See [Keeping the view in the link](#keeping-the-view-in-the-link).
+
+| File                             | Contents                                                                                                                                                                    |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-table.tsx` / `.jsx`        | The reusable component: your theme, TanStack setup, the `DataTable` component, the column helper, and the footer and pinning code if you use them.                          |
+| `example-table.tsx` / `.jsx`     | A row type worked out from your data (TypeScript only), your columns, and your data, either embedded (sample or JSON) or fetched from your API, shown with `<DataTable />`. |
+| `use-table-url-state.ts` / `.js` | Only with **Keep page, sort and search in the link** on. A hook that keeps the table's view in the link.                                                                    |
 
 The exported component **only contains the features you switched on**. With pagination off, there's no pagination code; the same goes for search and pinned columns. If you need a feature later, switch it on in the builder and export again.
 
@@ -255,18 +258,18 @@ export function UsersTable({ users, isLoading }: { users?: User[]; isLoading: bo
 
 ### Props
 
-| Prop                          | Type                                      | Description                                                                                                                                                                                               |
-| ----------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data`                        | `TData[] \| undefined`                    | The rows. `undefined` is fine while loading.                                                                                                                                                              |
-| `columns`                     | `DataTableColumnDef<TData>[]`             | Column definitions, usually built with `createDataTableColumnHelper`. Keep them outside the component or memoized (see [Defining columns](#defining-columns)).                                            |
-| `isLoading`                   | `boolean`                                 | Shows the loading state instead of rows.                                                                                                                                                                  |
-| `sorting` / `onSortingChange` | `SortingState` / setter                   | Optional controlled sorting. Leave both out and the table sorts on its own. With `pagination` too, your server does the sorting (see [Sorting](#sorting)).                                                |
-| `pagination`                  | `{ page, pageSize, total, onPageChange }` | **Server-side** pagination (`page` is 1-based). Leave it out for client-side pagination. Only present when the export has pagination on.                                                                  |
-| `search` / `onSearchChange`   | `string` / `(search) => void`             | Optional controlled search text. Leave both out and the table searches on its own. With `pagination`, your server does the searching (see [Search](#search)). Only present when the export has search on. |
-| `getRowId`                    | `(row, index) => string`                  | A stable id per row, recommended when rows have an id.                                                                                                                                                    |
-| `onRowClick`                  | `(row) => void`                           | Makes rows clickable (adds a pointer cursor).                                                                                                                                                             |
-| `emptyMessage`                | `ReactNode`                               | Title of the empty state. Default "No data found". With `pagination`, it also replaces the "No matches" message.                                                                                          |
-| `className`                   | `string`                                  | Extra classes for the outer wrapper (e.g. margins or `max-w-*`).                                                                                                                                          |
+| Prop                          | Type                                                                  | Description                                                                                                                                                                                                                                              |
+| ----------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data`                        | `TData[] \| undefined`                                                | The rows. `undefined` is fine while loading.                                                                                                                                                                                                             |
+| `columns`                     | `DataTableColumnDef<TData>[]`                                         | Column definitions, usually built with `createDataTableColumnHelper`. Keep them outside the component or memoized (see [Defining columns](#defining-columns)).                                                                                           |
+| `isLoading`                   | `boolean`                                                             | Shows the loading state instead of rows.                                                                                                                                                                                                                 |
+| `sorting` / `onSortingChange` | `SortingState` / setter                                               | Optional controlled sorting. Leave both out and the table sorts on its own. With server-side pages, your server does the sorting (see [Sorting](#sorting)).                                                                                              |
+| `pagination`                  | `{ page, onPageChange }` or `{ page, pageSize, total, onPageChange }` | Controls the page (1-based). With `pageSize` and `total` it means **server-side** pages: `data` is only the current page. Leave it out and the table keeps its own page (see [Pagination](#pagination)). Only present when the export has pagination on. |
+| `search` / `onSearchChange`   | `string` / `(search) => void`                                         | Optional controlled search text. Leave both out and the table searches on its own. With server-side pages, your server does the searching (see [Search](#search)). Only present when the export has search on.                                           |
+| `getRowId`                    | `(row, index) => string`                                              | A stable id per row, recommended when rows have an id.                                                                                                                                                                                                   |
+| `onRowClick`                  | `(row) => void`                                                       | Makes rows clickable (adds a pointer cursor).                                                                                                                                                                                                            |
+| `emptyMessage`                | `ReactNode`                                                           | Title of the empty state. Default "No data found". With server-side pages, it also replaces the "No matches" message.                                                                                                                                    |
+| `className`                   | `string`                                                              | Extra classes for the outer wrapper (e.g. margins or `max-w-*`).                                                                                                                                                                                         |
 
 ## Defining columns
 
@@ -323,7 +326,7 @@ Clicking a header cycles through the sort directions and back to unsorted (text 
 
 **Uncontrolled** (the default): don't pass `sorting`, and the table keeps its own state.
 
-**Controlled:** pass `sorting` and `onSortingChange` when you need the state elsewhere, for example to keep it in the URL or send it to your API:
+**Controlled:** pass `sorting` and `onSortingChange` when you need the state elsewhere, for example to send it to your API. To keep it in the link, see [Keeping the view in the link](#keeping-the-view-in-the-link).
 
 ```tsx
 const [sorting, setSorting] = useState<SortingState>([]);
@@ -335,9 +338,9 @@ Who does the sorting depends on the props you pass:
 
 | Props                              | Who sorts                                                                 |
 | ---------------------------------- | ------------------------------------------------------------------------- |
-| No `pagination`                    | The table, in the browser, across all the rows you pass in.               |
-| `pagination` and `onSortingChange` | Your server. The table shows the rows in the order they arrive.           |
-| `pagination` only                  | The table, but it only has the current page, so only that page is sorted. |
+| All the rows, so no server pages   | The table, in the browser, across all the rows you pass in.               |
+| Server pages and `onSortingChange` | Your server. The table shows the rows in the order they arrive.           |
+| Server pages only                  | The table, but it only has the current page, so only that page is sorted. |
 
 [Server-side](#server-side) pagination has an example with both. If your API can't sort, turn sorting off for the columns with `enableSorting: false`.
 
@@ -350,6 +353,17 @@ Pass all the rows and leave out the `pagination` prop. The table splits them int
 ```tsx
 <DataTable data={allOrders} columns={columns} />
 ```
+
+**Controlled:** pass the page and a setter when you need the page elsewhere, for example to open the table on page 3. The table still gets all the rows and splits them itself:
+
+```tsx
+const [page, setPage] = useState(3);
+
+<DataTable data={allOrders} columns={columns} pagination={{ page, onPageChange: setPage }} />;
+```
+
+- The page stays the same when new rows arrive. If there are fewer pages than that, the table shows the last one.
+- A new sort or search asks for page 1 through `onPageChange`. If you also pass `onSortingChange` or `onSearchChange`, go back to page 1 there, so you can change both at once.
 
 ### Server-side
 
@@ -416,7 +430,7 @@ const [search, setSearch] = useState("");
 
 ### Searching on your server
 
-With the `pagination` prop, the table only has the current page, so it never filters by itself. The box shows once you pass `onSearchChange`, and your API does the searching:
+With [server-side](#server-side) pages, the table only has the current page, so it never filters by itself. The box shows once you pass `onSearchChange`, and your API does the searching:
 
 ```tsx
 const [page, setPage] = useState(1);
@@ -438,6 +452,73 @@ const { data, total } = useOrders({ page, pageSize: 10, search: useDebounced(sea
 ```
 
 `total` has to be the number of matches, not of all rows. The example exported for an API that sends one page at a time already does all of this.
+
+## Keeping the view in the link
+
+With **Keep page, sort and search in the link** on in the Export dialog, a refresh, a shared link and the Back button all show the same view. You get one more file, `use-table-url-state`, and an `example-table` that uses it:
+
+```tsx
+import { useTableUrlState } from "@/hooks/use-table-url-state";
+
+const { tableProps } = useTableUrlState({ columns });
+
+<DataTable {...tableProps} data={orders} columns={columns} />;
+```
+
+Links look like `?page=3&sort=total.desc&search=ada`. The hook works in any React app and only has the parts your table has: without a search box, there's no `search`.
+
+- Anything at its default is left out, and other parameters in the link stay as they are.
+- A new page or sort adds a step to the browser's history. Typing in the search box doesn't.
+- Whatever doesn't make sense in a link is ignored, such as `page=abc` or a sort on a column that doesn't exist.
+- With server rendering, the server sends the default view, and the view from the link shows right after the page loads.
+
+### Loading data from your server
+
+Use `view` to load your data. It has the `page`, `sorting` and `search` from the link, and only changes once the typing stops:
+
+```tsx
+const { view, tableProps } = useTableUrlState({ columns });
+
+// Your own hook.
+const { data, total, isLoading } = useOrders({ ...view, pageSize: 10 });
+
+<DataTable
+  {...tableProps}
+  data={data}
+  columns={columns}
+  isLoading={isLoading}
+  pagination={{ ...tableProps.pagination, pageSize: 10, total }}
+/>;
+```
+
+If you load the rows in a Next.js Server Component, read the same names from `searchParams` there. The hook changes the link without asking the server, so refresh the page data when the view changes:
+
+```tsx
+const router = useRouter();
+const { view, tableProps } = useTableUrlState({ columns });
+const [isUpdating, startTransition] = useTransition();
+
+useEffect(() => startTransition(() => router.refresh()), [view, router]);
+
+<DataTable
+  {...tableProps}
+  data={rows}
+  columns={columns}
+  className={isUpdating ? "opacity-60" : undefined}
+  pagination={{ ...tableProps.pagination, pageSize: 10, total }}
+/>;
+```
+
+### Two tables on one page
+
+Give each table its own `prefix`, so they don't share a page number:
+
+```tsx
+const orders = useTableUrlState({ columns: orderColumns, prefix: "orders-" });
+const users = useTableUrlState({ columns: userColumns, prefix: "users-" });
+```
+
+The link then has `orders-page=2` and `users-page=4`.
 
 ## Pinned columns
 
@@ -466,7 +547,7 @@ If your existing table looks like the one below (`structure`, `setSorting`, and 
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `import DataTable from "@/components/common/data-table"`        | `import { DataTable, createDataTableColumnHelper } from "@/components/data-table"`             |
 | `structure={[...]}` (inline)                                    | `columns={columns}`, with `columns` defined outside the component using the helper             |
-| `setSorting={setSorting}`                                       | `onSortingChange={...}`. With `pagination`, your API now does the sorting                      |
+| `setSorting={setSorting}`                                       | `onSortingChange={...}`. With server-side pages, your API now does the sorting                 |
 | `pagination={{ total, page, limit }}` + router inside the table | `pagination={{ total, page, pageSize, onPageChange }}`, and you choose what a page change does |
 | `id: "user.firstName"` + custom `cell`                          | `col.accessor((row) => ..., { id: "name", cell })`, which stays sortable                       |
 | `id: "avatar"` / `id: "actions"`                                | `col.display({ id, header: "", cell })`                                                        |
@@ -684,8 +765,8 @@ const theme = {
 | `useTable` is not exported                               | You're on TanStack Table v8. Install v9 (see [Prerequisites](#prerequisites)).                                                                             |
 | The table re-renders or resets constantly                | `columns` (or the `data` fallback) is a new array on every render. Move `columns` outside the component or wrap it in `useMemo`.                           |
 | Sorting only sorts the current page                      | With server-side pagination, pass `sorting` and `onSortingChange` too, and sort in your API. See [Sorting](#sorting).                                      |
-| The search box doesn't show up                           | With `pagination`, it needs `onSearchChange`. See [Searching on your server](#searching-on-your-server).                                                   |
-| Clicking a title doesn't sort the rows                   | With `pagination` and `onSortingChange`, your API has to sort. Check that `sorting` is sent with the request.                                              |
+| The search box doesn't show up                           | With server-side pages, it needs `onSearchChange`. See [Searching on your server](#searching-on-your-server).                                              |
+| Clicking a title doesn't sort the rows                   | With server-side pages and `onSortingChange`, your API has to sort. Check that `sorting` is sent with the request.                                         |
 | The exported example shows "The data couldn't be loaded" | The browser console has the reason: an error status from the API, a wrong address or a CORS block.                                                         |
 | Every page shows the same rows                           | The API doesn't know the parameter names. Change them in `buildUrl` in `example-table`.                                                                    |
 | Pinned column doesn't stick                              | The table must be wider than its container (it only sticks while scrolling sideways), and the export must include pinning (pin a column before exporting). |
