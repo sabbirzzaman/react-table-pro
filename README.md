@@ -35,6 +35,7 @@ covers working on the project itself.
 - **Phosphor Icons**
 - **next-themes** for the builder's light/dark mode
 - **Shiki** (highlighting), **Sucrase** + **Prettier** (TSX → JSX in the browser)
+- **Vercel Web Analytics** (page views only, off in `pnpm dev`; must be enabled in the Vercel project)
 - ESLint (flat config) + Prettier (with Tailwind class sorting)
 
 ## Getting started
