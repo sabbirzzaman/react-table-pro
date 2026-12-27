@@ -35,15 +35,36 @@ export function DataTableNoMatches({
             : "No rows fit these filters."
       }
       action={
-        <button
-          type="button"
-          onClick={onClear}
-          className="rounded text-sm font-medium text-(--dt-text) underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40"
-        >
+        <EmptyAction onClick={onClear}>
           {!hasFilters ? "Clear search" : query ? "Clear search and filters" : "Clear filters"}
-        </button>
+        </EmptyAction>
       }
     />
+  );
+}
+
+type DataTablePastEndProps = { page: number; pageCount: number; onFirstPage: () => void };
+
+/** Server pages: there are rows, but not on this page. */
+export function DataTablePastEnd({ page, pageCount, onFirstPage }: DataTablePastEndProps) {
+  return (
+    <DataTableEmpty
+      title={`There is no page ${page}`}
+      description={`The last page is ${pageCount}.`}
+      action={<EmptyAction onClick={onFirstPage}>Go to page 1</EmptyAction>}
+    />
+  );
+}
+
+function EmptyAction({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded text-sm font-medium text-(--dt-text) underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40"
+    >
+      {children}
+    </button>
   );
 }
 

@@ -339,6 +339,83 @@ export const BADGE_COLOR_PRESETS = [
   "#2563eb",
 ];
 
+/** For values without a meaning we know. Green, yellow and red say something, so they come last. */
+export const BADGE_COLORS = [
+  "#2563eb", // blue
+  "#7c3aed", // purple
+  "#0d9488", // teal
+  "#db2777", // pink
+  "#ea580c", // orange
+  "#92400e", // brown
+  "#0891b2", // cyan
+  "#65a30d", // lime
+  "#c026d3", // magenta
+  "#16a34a", // green
+  "#eab308", // yellow
+  "#dc2626", // red
+];
+
+/** The color people expect for common values. Lowercase, with spaces between words. */
+export const BADGE_MEANINGS: { color: string; words: string[] }[] = [
+  {
+    color: "#16a34a",
+    words: [
+      "paid",
+      "active",
+      "success",
+      "successful",
+      "succeeded",
+      "completed",
+      "complete",
+      "done",
+      "approved",
+      "delivered",
+      "enabled",
+      "online",
+      "in stock",
+      "available",
+      "yes",
+      "true",
+    ],
+  },
+  {
+    color: "#eab308",
+    words: [
+      "pending",
+      "waiting",
+      "processing",
+      "in progress",
+      "in review",
+      "on hold",
+      "paused",
+      "warning",
+      "low stock",
+      "partial",
+    ],
+  },
+  {
+    color: "#dc2626",
+    words: [
+      "failed",
+      "error",
+      "rejected",
+      "declined",
+      "cancelled",
+      "canceled",
+      "blocked",
+      "banned",
+      "overdue",
+      "expired",
+      "unpaid",
+      "offline",
+      "out of stock",
+      "unavailable",
+      "no",
+      "false",
+    ],
+  },
+];
+
 /** A longer list of values wouldn't be a list of statuses, and would fill the panel. */
 export const BADGE_COLOR_LIMIT = 20;
 

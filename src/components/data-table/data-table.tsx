@@ -38,7 +38,12 @@ import {
 } from "./data-table-filters";
 import { DataTableFooter } from "./data-table-footer";
 import { DataTableSearch, searchFilterFn } from "./data-table-search";
-import { DataTableEmpty, DataTableLoading, DataTableNoMatches } from "./data-table-states";
+import {
+  DataTableEmpty,
+  DataTableLoading,
+  DataTableNoMatches,
+  DataTablePastEnd,
+} from "./data-table-states";
 import { type PinInfo, getPinLayout, sortByPin } from "./pinning";
 import {
   type DataTableColumnDef,
@@ -156,13 +161,12 @@ export function DataTable<TData extends RowData>({
 
   const [ownSorting, setOwnSorting] = useState<SortingState>([]);
 
-  // Past the end (fewer rows than before, or an old link) it shows the last page.
   const [ownPage, setOwnPage] = useState(1);
   const page = pagination?.page ?? ownPage;
-  const clientPageCount = Math.max(1, Math.ceil((data?.length ?? 0) / appearance.pageSize));
-  const paginationState: PaginationState = isServer
-    ? { pageIndex: page - 1, pageSize: pagination.pageSize }
-    : { pageIndex: Math.min(page, clientPageCount) - 1, pageSize: appearance.pageSize };
+  const paginationState: PaginationState = {
+    pageIndex: page - 1,
+    pageSize: isServer ? pagination.pageSize : appearance.pageSize,
+  };
 
   const changePage = (next: number) => {
     if (pagination) pagination.onPageChange(next);
@@ -203,9 +207,16 @@ export function DataTable<TData extends RowData>({
     rowCount: pagination?.total,
   });
 
-  const rows = appearance.pagination
-    ? table.getRowModel().rows
-    : table.getPrePaginatedRowModel().rows;
+  // Past the end (an old link, or fewer matches than before) it shows the last page. Only the
+  // table knows how many rows match, so this can't go into its state above.
+  const { pageSize } = paginationState;
+  const pageCount = Math.max(1, table.getPageCount());
+  const currentPage = isServer ? page : Math.min(page, pageCount);
+  const matches = table.getPrePaginatedRowModel().rows;
+  const rows =
+    isServer || !appearance.pagination
+      ? matches
+      : matches.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   // The rows from before the last key: server pages show them until the new ones arrive.
   const [staleData, setStaleData] = useState<TData[]>();
@@ -250,6 +261,9 @@ export function DataTable<TData extends RowData>({
   const hasNoMatches =
     (query !== "" || isFiltered) && matchCount === 0 && (isServer ? !emptyState : !!data?.length);
 
+  // Only the server can cut off its own pages, so here the way back is a button.
+  const isPastEnd = isServer && !rows.length && matchCount > 0 && page > pageCount;
+
   const matchLabel = rows.length ? getMatchLabel(matchCount) : hasNoMatches ? "No matches" : "";
   const status = (query || isFiltered) && !isLoading && !isStale ? matchLabel : "";
 
@@ -267,8 +281,8 @@ export function DataTable<TData extends RowData>({
     <DataTableFooter
       appearance={appearance}
       classes={classes}
-      page={paginationState.pageIndex + 1}
-      pageSize={paginationState.pageSize}
+      page={currentPage}
+      pageSize={pageSize}
       total={matchCount}
       onPageChange={(page) => table.setPageIndex(page - 1)}
     />
@@ -281,12 +295,14 @@ export function DataTable<TData extends RowData>({
   } else if (!rows.length) {
     content = (
       <>
-        {hasNoMatches ? (
+        {isPastEnd ? (
+          <DataTablePastEnd page={page} pageCount={pageCount} onFirstPage={() => changePage(1)} />
+        ) : hasNoMatches ? (
           <DataTableNoMatches query={query} hasFilters={isFiltered} onClear={clearAll} />
         ) : (
           (emptyState ?? <DataTableEmpty />)
         )}
-        {/* A page past the end: keep the page buttons, so there is a way back. */}
+        {/* A page past the end: keep the page buttons too. */}
         {appearance.pagination && matchCount > 0 && footer}
       </>
     );

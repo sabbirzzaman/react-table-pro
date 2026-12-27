@@ -358,6 +358,7 @@ Every column starts as text. To change that, open a column in [Step 2](#step-2-c
 - **Only the look changes.** Sorting, search and filters use the value in your data. Searching for `1188` finds `$1,188.00`, but `1,188` doesn't, and `Oct` doesn't find `2026-10-14`.
 - **A value that doesn't fit stays as it is.** An "n/a" in a currency column is still "n/a".
 - **Dates** show the day and time as written in the data, so a time zone can't move them to another day. Dates as milliseconds are shown in UTC. Only dates like `2026-10-14` and `2026-10-14T09:30:00Z` are changed: with `10/11/2026`, nobody can tell the day from the month.
+- **Badges** start with a different color for each value, such as green for "paid" and red for "failed". With more than 12 values they all start gray, as some colors would look alike.
 - **Links** can only be web pages and emails, because the address comes from your data. A click on one doesn't trigger `onRowClick`.
 
 The export puts the code of the formats you use above the columns, in `example-table` or in the [columns file](#sharing-columns-between-tables). You can use the same functions for more columns:
@@ -527,7 +528,7 @@ Going back to page 1 after a new sort is up to you, as shown above. The table do
 
 The footer's row count and page buttons are then based on `total`. Your old `{ total, page, limit }` maps to `{ total, page, pageSize: limit, onPageChange }`.
 
-If a page has no rows but `total` is above 0, for example because someone opens an old link to page 99, the page buttons stay under the empty message, so there is a way back.
+If someone opens a page that is too high, for example from an old link to page 99, the table says "There is no page 99" and offers a **Go to page 1** button. This needs the right `total` from your API. Without server pages, the table shows the last page with matching rows instead.
 
 ## Search
 

@@ -234,8 +234,15 @@ ${when(
 `,
 )}${when(search, renderSearchState(paginated))}${when(filters, renderFilterState(features))}${paginated ? renderPaginatedTable(features) : renderSimpleTable(features)}
 
-  const rows = table.getRowModel().rows;
-${when(search || filters, renderMatchActions(features))}${when(paginated, `\n  const footer = (\n    ${footer?.usage}\n  );\n`)}${when(
+  ${
+    paginated
+      ? `const allRows = table.getPrePaginatedRowModel().rows;
+  const rows = isServer
+    ? allRows
+    : allRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);`
+      : "const rows = table.getRowModel().rows;"
+  }
+${when(search || filters, renderMatchActions(features))}${when(paginated, `\n  // Your server cuts off its own pages, so here the way back is a button.\n  const isPastEnd = isServer && !rows.length && page > pageCount && table.getRowCount() > 0;\n\n  const footer = (\n    ${footer?.usage}\n  );\n`)}${when(
     pinning,
     `
   // Sticky offsets for columns with meta.pin; pinned columns render first/last.
@@ -252,7 +259,7 @@ ${when(search || filters, renderMatchActions(features))}${when(paginated, `\n  c
           paginated
             ? `<>
           ${renderEmptyUsage(features)}
-          {/* A page past the end: keep the page buttons, so there is a way back. */}
+          {/* A page past the end: keep the page buttons too. */}
           {table.getRowCount() > 0 && footer}
         </>`
             : renderEmptyUsage(features)
@@ -364,7 +371,7 @@ function DataTableLoading() {
 }
 
 ${
-  search || filters
+  paginated || search || filters
     ? `type DataTableEmptyProps = { message: ReactNode; description?: ReactNode; action?: ReactNode };
 
 function DataTableEmpty({
@@ -382,14 +389,14 @@ function DataTableEmpty({
       <div className="space-y-1">
         <p className="text-sm font-semibold${when(search || filters, " wrap-anywhere")}">{message}</p>
         <p className="max-w-xs text-sm text-(--dt-text-muted)">
-          ${search || filters ? "{description}" : "Once there is data, it will show up here."}
+          ${paginated || search || filters ? "{description}" : "Once there is data, it will show up here."}
         </p>
       </div>
-      ${when(search || filters, "{action}")}
+      ${when(paginated || search || filters, "{action}")}
     </div>
   );
 }
-`;
+${when(paginated, EMPTY_ACTION_SOURCE)}`;
 }
 
 function renderSimpleTable({ search, filters }: Features) {
@@ -411,13 +418,11 @@ function renderPaginatedTable({ search, filters }: Features) {
   return `  // Controlled sorting is optional — without it the table sorts on its own.
   const [ownSorting, setOwnSorting] = useState<SortingState>([]);
 
-  // So is the page. Past the end, e.g. from an old link, it shows the last page.
+  // So is the page.
   const [ownPage, setOwnPage] = useState(1);
   const page = pagination?.page ?? ownPage;
-  const lastPage = Math.max(1, Math.ceil((data?.length ?? 0) / PAGE_SIZE));
-  const paginationState: PaginationState = isServer
-    ? { pageIndex: page - 1, pageSize: pagination.pageSize }
-    : { pageIndex: Math.min(page, lastPage) - 1, pageSize: PAGE_SIZE };
+  const pageSize = isServer ? pagination.pageSize : PAGE_SIZE;
+  const paginationState: PaginationState = { pageIndex: page - 1, pageSize };
 
   const changePage = (next: number) => {
     if (pagination) pagination.onPageChange(next);
@@ -446,7 +451,12 @@ function renderPaginatedTable({ search, filters }: Features) {
     autoResetPageIndex: !pagination,
     manualPagination: isServer,
     rowCount: pagination?.total,
-  });`;
+  });
+
+  // Past the end, e.g. from an old link, it shows the last page. Only the table knows how many
+  // rows ${search || filters ? "match" : "there are"}, so this can't go into its state above.
+  const pageCount = Math.max(1, table.getPageCount());
+  const currentPage = isServer ? page : Math.min(page, pageCount);`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -636,8 +646,34 @@ function renderFilterUsage(c: TableClasses, { paginated, search }: Features) {
       )${when(search, " : (searchBox)")}}`;
 }
 
+/** The button in an empty state. */
+const renderActionButton = (onClick: string, label: string) => `<button
+      type="button"
+      onClick={${onClick}}
+      className="rounded text-sm font-medium text-(--dt-text) underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40"
+    >
+      ${label}
+    </button>`;
+
+/** With pages there can be two of these buttons, so they share a component. */
+const EMPTY_ACTION_SOURCE = `
+function EmptyAction({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    ${renderActionButton("onClick", "{children}")}
+  );
+}
+`;
+
 function renderEmptyUsage({ paginated, search, filters }: Features) {
-  if (!search && !filters) return "<DataTableEmpty message={emptyMessage} />";
+  const pastEnd = `isPastEnd ? (
+            <DataTableEmpty
+              message={\`There is no page \${page}\`}
+              description={\`The last page is \${pageCount}.\`}
+              action={<EmptyAction onClick={() => changePage(1)}>Go to page 1</EmptyAction>}
+            />
+          )`;
+  const empty = "<DataTableEmpty message={emptyMessage} />";
+  if (!search && !filters) return paginated ? `{${pastEnd} : (${empty})}` : empty;
   const message = paginated ? 'emptyMessage ?? "No data found"' : "emptyMessage";
 
   const texts = {
@@ -669,21 +705,13 @@ function renderEmptyUsage({ paginated, search, filters }: Features) {
             <DataTableEmpty
               ${texts.message}
               ${texts.description}
-              action={
-                <button
-                  type="button"
-                  onClick={${texts.onClear}}
-                  className="rounded text-sm font-medium text-(--dt-text) underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40"
-                >
-                  ${texts.label}
-                </button>
-              }
+              action={${paginated ? `<EmptyAction onClick={${texts.onClear}}>${texts.label}</EmptyAction>` : renderActionButton(texts.onClear, texts.label)}}
             />
           ) : (
             <DataTableEmpty message={${message}} />
           )`;
   // With pages it sits in a fragment, without them it's a branch of the ternary already.
-  return paginated ? `{${either}}` : either;
+  return paginated ? `{${pastEnd} : ${either}}` : either;
 }
 
 /** Copy of components/data-table/data-table-search.tsx, with this table's classes baked in. */
@@ -1112,9 +1140,9 @@ const FOOTER_PROP_TYPES: Record<FooterProp, string> = {
 };
 
 const FOOTER_PROP_VALUES: Record<FooterProp, string> = {
-  page: "paginationState.pageIndex + 1",
-  pageCount: "table.getPageCount()",
-  pageSize: "paginationState.pageSize",
+  page: "currentPage",
+  pageCount: "pageCount",
+  pageSize: "pageSize",
   total: "table.getRowCount()",
   onPageChange: "(page) => table.setPageIndex(page - 1)",
 };

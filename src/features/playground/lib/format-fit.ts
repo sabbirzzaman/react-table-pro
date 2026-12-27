@@ -1,5 +1,6 @@
 import { getFilterChoices } from "@/components/data-table";
 
+import { BADGE_COLORS, BADGE_MEANINGS } from "../config";
 import type { CellFormat, ColumnConfig, Row } from "../types";
 import { LANGUAGE, formatDate, getDateOptions, getHref } from "./cell-formats";
 import { getColumnValues, isMostly, isNumeric, isTimestamp } from "./column-filters";
@@ -68,6 +69,36 @@ export function getFormatFit(rows: Row[], accessorKey: string): FormatFit {
   };
 }
 
+/**
+ * A color for each value, all different, to start with: green for "paid", red for "failed".
+ * Nothing when there are more values than colors, as some would look alike.
+ */
+export function getBadgeColors(values: string[]): Record<string, string> {
+  if (values.length > BADGE_COLORS.length) return {};
+  const colors = new Map<string, string>();
+  const free = new Set(BADGE_COLORS);
+  const give = (value: string, color: string) => {
+    colors.set(value, color);
+    free.delete(color);
+  };
+
+  // The ones with a meaning first, before another value takes their color.
+  for (const value of values) {
+    const word = value
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_-]+/g, " ");
+    const color = BADGE_MEANINGS.find(({ words }) => words.includes(word))?.color;
+    if (color && free.has(color)) give(value, color);
+  }
+  for (const value of values) {
+    const [color] = free;
+    if (!colors.has(value)) give(value, color);
+  }
+  // In the order of the values, as this ends up in the exported code.
+  return Object.fromEntries(values.map((value) => [value, colors.get(value)!]));
+}
+
 /** The format settings to change when a column gets another data key. */
 export function getFormatReset(
   { format, badgeColors }: ColumnConfig,
@@ -78,6 +109,9 @@ export function getFormatReset(
   const colors = Object.entries(badgeColors);
   const kept = colors.filter(([value]) => badgeValues.includes(value));
 
+  if (format === "badge" && badgeValues.length && !kept.length) {
+    return { badgeColors: getBadgeColors(badgeValues) };
+  }
   return {
     ...(format !== "text" && !formats.includes(format) && { format: "text" }),
     ...(kept.length < colors.length && { badgeColors: Object.fromEntries(kept) }),

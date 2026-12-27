@@ -10,7 +10,7 @@ import {
   DECIMAL_OPTIONS,
   FORMAT_OPTIONS,
 } from "../../config";
-import { getFormatFit } from "../../lib/format-fit";
+import { getBadgeColors, getFormatFit } from "../../lib/format-fit";
 import { useDataStore } from "../../store/use-data-store";
 import type { CellFormat, ColumnConfig } from "../../types";
 import { BadgeColorsControl } from "../controls/badge-colors-control";
@@ -47,9 +47,18 @@ export function FormatFields({ column, onChange }: FormatFieldsProps) {
   const fit = useMemo(() => getFormatFit(rows, column.accessorKey), [rows, column.accessorKey]);
   const { suggestion } = fit;
 
+  const changeFormat = (next: CellFormat) => {
+    // Colors that are already there are the user's own.
+    const isNewBadge = next === "badge" && !Object.keys(column.badgeColors).length;
+    onChange({
+      format: next,
+      ...(isNewBadge && { badgeColors: getBadgeColors(fit.badgeValues) }),
+    });
+  };
+
   const applySuggestion = () => {
     if (!suggestion) return;
-    onChange({ format: suggestion });
+    changeFormat(suggestion);
     // The clicked button is gone now, so keep the keyboard here.
     ref.current?.querySelector("button")?.focus();
   };
@@ -64,7 +73,7 @@ export function FormatFields({ column, onChange }: FormatFieldsProps) {
           options={FORMAT_OPTIONS.filter(
             ({ value }) => value === "text" || value === format || fit.formats.includes(value),
           )}
-          onChange={(next) => onChange({ format: next as CellFormat })}
+          onChange={(next) => changeFormat(next as CellFormat)}
           description={DESCRIPTIONS[format]}
         />
         {format === "text" && suggestion && (
