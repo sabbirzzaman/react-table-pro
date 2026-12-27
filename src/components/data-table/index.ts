@@ -12,6 +12,14 @@ export {
   getPinLayout,
   sortByPin,
 } from "./pinning";
+export {
+  type ColumnFilterKind,
+  type ColumnFilterOption,
+  type DataTableFilterRange,
+  type DataTableFilters,
+  columnFilterFn,
+  getFilterChoices,
+} from "./data-table-filters";
 export { DataTableSearch, searchFilterFn } from "./data-table-search";
 export { DataTableEmpty, DataTableLoading, DataTableNoMatches } from "./data-table-states";
 export {

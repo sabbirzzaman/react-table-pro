@@ -7,10 +7,12 @@
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 import { type TableAppearance, defaultAppearance } from "@/components/data-table/appearance";
+import { formatCode } from "@/features/code-export/format-code";
 import { generateFiles } from "@/features/code-export/generate-files";
+import { FORMAT_SOURCES } from "@/features/code-export/templates/cell-formats-template";
 import { SAMPLE_DATASETS, SAMPLE_DATASET_IDS } from "@/features/playground/data/samples";
 import { createColumnsFromRows } from "@/features/playground/lib/columns";
-import type { DataSource } from "@/features/playground/types";
+import type { ColumnConfig, DataSource } from "@/features/playground/types";
 
 const OUT_DIR = "src/__export_check__";
 
@@ -86,6 +88,9 @@ await writeDottedKeys();
 await writePagedApi();
 await writeControlledPage();
 await writeUrlState();
+await writeFilters();
+await writeFormats();
+await writeColumnsFile();
 await writeTypeTests();
 await writeDocsExample();
 
@@ -202,6 +207,215 @@ async function writeUrlState() {
   }
 }
 
+/** Column filters: every set of features, with rows in the browser and page by page. */
+async function writeFilters() {
+  const { rows } = SAMPLE_DATASETS.users;
+  const api = { type: "api", url: "https://example.com/api", dataPath: "items" } as const;
+  const sources: Record<string, DataSource> = {
+    sample: { type: "sample", datasetId: "users" },
+    paged: { ...api, paging: { totalPath: "total" } },
+  };
+  const variants: Record<string, Partial<TableAppearance>> = {
+    "": {},
+    "-search": { search: true },
+    "-no-pages": { pagination: false },
+    "-search-no-pages": { search: true, pagination: false, backgroundColor: "#0f172a" },
+  };
+  const kinds: Record<string, Partial<Record<string, ColumnConfig["filter"]>>> = {
+    all: { id: "number", role: "choice", "address.city": "choice", joinedAt: "date" },
+    // Nothing to type in, so the example has no delay.
+    choice: { active: "choice" },
+  };
+
+  for (const [name, source] of Object.entries(sources)) {
+    for (const [variant, options] of Object.entries(variants)) {
+      for (const [kind, filters] of Object.entries(kinds)) {
+        const columns = createColumnsFromRows(rows).map((column) => ({
+          ...column,
+          filter: filters[column.accessorKey] ?? ("none" as const),
+        }));
+        if (kind === "all") columns[1].pin = "start";
+
+        for (const language of ["tsx", "jsx"] as const) {
+          const dir = `${OUT_DIR}/filters-${name}-${kind}${variant}-${language}`;
+          mkdirSync(dir, { recursive: true });
+          const appearance = { ...defaultAppearance, ...options };
+          for (const file of await generateFiles({ appearance, columns, rows, source }, language)) {
+            writeFileSync(
+              `${dir}/${file.name}`,
+              file.code.replace('"@/components/data-table"', '"./data-table"'),
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // With the view in the link.
+  const columns = createColumnsFromRows(rows).map((column) => ({
+    ...column,
+    filter: kinds.all[column.accessorKey] ?? ("none" as const),
+  }));
+  for (const [name, source] of Object.entries({ ...sources, api })) {
+    for (const [variant, options] of Object.entries(variants)) {
+      for (const language of ["tsx", "jsx"] as const) {
+        const dir = `${OUT_DIR}/filters-url-state-${name}${variant}-${language}`;
+        mkdirSync(dir, { recursive: true });
+        const appearance = { ...defaultAppearance, ...options };
+        const input = { appearance, columns, rows, source, urlState: true };
+        for (const file of await generateFiles(input, language)) {
+          writeFileSync(
+            `${dir}/${file.name}`,
+            file.code
+              .replace('"@/components/data-table"', '"./data-table"')
+              .replace('"@/hooks/use-table-url-state"', '"./use-table-url-state"'),
+          );
+        }
+      }
+    }
+  }
+
+  // The props by hand, and the mistakes TypeScript should catch.
+  const example = readFileSync("scripts/doc-examples/controlled-filters.tsx", "utf8");
+  writeFileSync(
+    `${OUT_DIR}/filters-paged-all-tsx/controlled-filters.tsx`,
+    example.replace('"@/components/data-table"', '"./data-table"'),
+  );
+}
+
+/** The columns in their own file, with everything that ends up in it or next to it. */
+async function writeColumnsFile() {
+  const { rows } = SAMPLE_DATASETS.users;
+  const plain = createColumnsFromRows(rows);
+  const settings: Record<string, Partial<ColumnConfig>> = {
+    id: { filter: "number", format: "number" },
+    name: { pin: "start", fontFamily: "dm-sans" },
+    email: { format: "link" },
+    role: { filter: "choice", format: "badge", badgeColors: { Admin: "#7c3aed" } },
+    active: { format: "boolean" },
+    joinedAt: { filter: "date", format: "date" },
+  };
+  const all = plain.map((column) => ({ ...column, ...settings[column.accessorKey] }));
+
+  const api = { type: "api", url: "https://example.com/api", dataPath: "items" } as const;
+  const sources: Record<string, DataSource> = {
+    sample: { type: "sample", datasetId: "users" },
+    api,
+    paged: { ...api, paging: { totalPath: "total" } },
+  };
+
+  for (const [name, source] of Object.entries(sources)) {
+    for (const [kind, columns] of Object.entries({ plain, all })) {
+      for (const urlState of [false, true]) {
+        for (const language of ["tsx", "jsx"] as const) {
+          const dir = `${OUT_DIR}/columns-file-${name}-${kind}${urlState ? "-url-state" : ""}-${language}`;
+          mkdirSync(dir, { recursive: true });
+          const appearance = { ...defaultAppearance, search: kind === "all" };
+          const input = { appearance, columns, rows, source, urlState, columnsFile: true };
+          for (const file of await generateFiles(input, language)) {
+            writeFileSync(`${dir}/${file.name}`, importSiblings(file.code));
+          }
+        }
+      }
+    }
+  }
+
+  const example = readFileSync("scripts/doc-examples/shared-columns.tsx", "utf8");
+  writeFileSync(
+    `${OUT_DIR}/columns-file-sample-all-tsx/shared-columns.tsx`,
+    importSiblings(example),
+  );
+}
+
+/** The files import each other from a project's folders; point that at the generated ones. */
+function importSiblings(code: string) {
+  const imports = /"@\/(?:components|hooks)\/(data-table|columns|use-table-url-state)"/g;
+  return code.replace(imports, (_, name) => `"./${name}"`);
+}
+
+/** One part of the type tests, from one heading to the next. */
+function getTests(start: string, end?: string) {
+  const tests = readFileSync("scripts/doc-examples/type-tests.tsx", "utf8");
+  const from = tests.indexOf(start);
+  return `${tests.slice(from, end ? tests.indexOf(end) : undefined).trimEnd()}\n`;
+}
+
+/** Cell formats: each on its own and all together, with values that are missing or don't fit. */
+async function writeFormats() {
+  // The export has copies of what the preview uses.
+  const preview = readFileSync("src/features/playground/lib/cell-formats.tsx", "utf8");
+  for (const [format, source] of Object.entries(FORMAT_SOURCES)) {
+    const copy = (await formatCode(source, "tsx")).trim();
+    if (!preview.replaceAll("export function", "function").includes(copy)) {
+      throw new Error(`The "${format}" format differs in cell-formats.tsx and its template`);
+    }
+  }
+
+  const rows = [
+    {
+      id: 1,
+      amount: 1188,
+      day: "2026-10-14",
+      tags: ["vip", "new"],
+      site: "https://a.co",
+      ok: true,
+    },
+    { id: 2, amount: "n/a", day: null, tags: [], site: "ada@acme.io", ok: "no" },
+    { id: 3, amount: null, day: 1760000000000, tags: null, site: { url: "x" }, ok: null },
+    { id: 4, amount: "39.5", day: "soon", tags: "vip", ok: 0, "is.paid": true },
+  ];
+  const [, amount, day, tags, site, ok, dotted] = createColumnsFromRows(rows);
+  const money = { ...amount, format: "currency" } as const;
+  const date = { ...day, format: "date" } as const;
+  const badge = { ...tags, format: "badge" } as const;
+
+  const sets: Record<string, ColumnConfig[]> = {
+    number: [{ ...amount, format: "number" }],
+    currency: [money, { ...money, currency: "EUR", decimals: 0 }, { ...money, decimals: 0 }],
+    date: [date],
+    "date-styles": [date, { ...date, dateStyle: "long" }, { ...date, dateStyle: "time" }],
+    badge: [badge],
+    link: [{ ...site, format: "link" }],
+    boolean: [{ ...ok, format: "boolean" }],
+    all: [
+      { ...amount, format: "number", decimals: 1 },
+      { ...money, filter: "number" },
+      { ...date, dateStyle: "time", filter: "date" },
+      { ...badge, badgeColors: { vip: "#9333ea", 'the "new"': "#16a34a" }, filter: "choice" },
+      { ...site, format: "link", pin: "start" },
+      { ...ok, format: "boolean" },
+      { ...dotted, format: "boolean" },
+    ],
+  };
+  const api = { type: "api", url: "https://example.com/api", dataPath: "items" } as const;
+  const sources: Record<string, DataSource> = {
+    json: { type: "json", dataPath: "" },
+    api,
+    paged: { ...api, paging: { totalPath: "total" } },
+  };
+
+  for (const [set, columns] of Object.entries(sets)) {
+    for (const [name, source] of Object.entries(sources)) {
+      if (name !== "json" && set !== "all") continue;
+
+      for (const language of ["tsx", "jsx"] as const) {
+        const dir = `${OUT_DIR}/formats-${name}-${set}-${language}`;
+        mkdirSync(dir, { recursive: true });
+        const input = { appearance: defaultAppearance, columns, rows, source };
+        for (const file of await generateFiles(input, language)) {
+          const code = file.code.replace('"@/components/data-table"', '"./data-table"');
+          // The functions take a value of any type, and nothing else by mistake.
+          const hasTests = file.id === "example" && dir.endsWith("formats-json-all-tsx");
+          writeFileSync(
+            `${dir}/${file.name}`,
+            hasTests ? code + getTests("/* Format tests */") : code,
+          );
+        }
+      }
+    }
+  }
+}
+
 /**
  * Types that have to stay exactly as strict as they are. The tests are added to a generated
  * example, because its `Row`, `ApiResponse` and `col` aren't exported.
@@ -218,7 +432,6 @@ async function writeTypeTests() {
     ...(index === 170 && { late: true }),
   }));
 
-  const tests = readFileSync("scripts/doc-examples/type-tests.tsx", "utf8");
   const api = { type: "api", url: "https://example.com/api" } as const;
   const sources: Record<string, DataSource> = {
     nested: {
@@ -245,7 +458,7 @@ async function writeTypeTests() {
     writeFileSync(`${dir}/${table.name}`, table.code);
     writeFileSync(
       `${dir}/${example.name}`,
-      name === "nested" ? code + tests.slice(tests.indexOf("/* Tests */")) : code,
+      name === "nested" ? code + getTests("/* Tests */", "/* Format tests */") : code,
     );
   }
 }

@@ -25,7 +25,7 @@ export const highlightInWorker = (code: string, language: CodeInput["language"])
  * slowest. If it fails, nothing is lost: the export itself tries again.
  */
 export function warmUpExport() {
-  const source = renderDataTable(defaultAppearance, { pinning: false });
+  const source = renderDataTable(defaultAppearance, { pinning: false, filters: false });
   formatInWorker(source, "tsx").catch(() => {});
   highlightInWorker(source, "tsx").catch(() => {});
 }

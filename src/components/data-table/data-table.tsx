@@ -10,7 +10,7 @@ import {
   FlexRender,
   useTable,
 } from "@tanstack/react-table";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import {
   Table,
@@ -30,6 +30,12 @@ import {
   getTableClasses,
   hasFooter,
 } from "./appearance";
+import {
+  type DataTableFilters,
+  DataTableFilterControls,
+  columnFilterFn,
+  isFilterSet,
+} from "./data-table-filters";
 import { DataTableFooter } from "./data-table-footer";
 import { DataTableSearch, searchFilterFn } from "./data-table-search";
 import { DataTableEmpty, DataTableLoading, DataTableNoMatches } from "./data-table-states";
@@ -42,6 +48,9 @@ import {
 
 // Stable fallback — a new `[]` every render would invalidate TanStack's row models.
 const EMPTY_DATA: never[] = [];
+
+/** For columns without a `filterFn` of their own. */
+const DEFAULT_COLUMN = { filterFn: columnFilterFn };
 
 /** Server-side pagination: `data` is the current page, `total` the full row count. */
 export type DataTableServerPagination = {
@@ -81,9 +90,17 @@ export type DataTableProps<TData extends RowData> = {
   search?: string;
   onSearchChange?: (search: string) => void;
   /**
+   * Controlled filters by column id, for columns with `meta.filter` — omit both to let the
+   * table filter on its own. With server pages the server filters, so the controls need
+   * `onFiltersChange`. `isTyping` tells it to wait before asking the server: more keys may
+   * follow.
+   */
+  filters?: DataTableFilters;
+  onFiltersChange?: (filters: DataTableFilters, isTyping: boolean) => void;
+  /**
    * Server pages, or just the page to show — omit to let the table keep its own page
-   * (when `appearance.pagination` is on). If you also handle `onSortingChange` or
-   * `onSearchChange`, go back to page 1 there.
+   * (when `appearance.pagination` is on). If you also handle `onSortingChange`,
+   * `onSearchChange` or `onFiltersChange`, go back to page 1 there.
    */
   pagination?: DataTableServerPagination | DataTablePageControl;
   getRowId?: (row: TData, index: number) => string;
@@ -102,6 +119,8 @@ export function DataTable<TData extends RowData>({
   onSortingChange,
   search,
   onSearchChange,
+  filters,
+  onFiltersChange,
   pagination,
   getRowId,
   onRowClick,
@@ -120,6 +139,20 @@ export function DataTable<TData extends RowData>({
   const searchText = search ?? ownSearch;
   const query = hasSearch ? searchText.trim() : "";
   const searchRef = useRef<HTMLInputElement>(null);
+
+  // The same goes for filters. By content, as a new object every render would filter again.
+  const canFilter = !isServer || !!onFiltersChange;
+  const [ownFilters, setOwnFilters] = useState<DataTableFilters>({});
+  const filterValues = filters ?? ownFilters;
+  const filterKey = JSON.stringify(filterValues);
+  const columnFilters = useMemo(
+    () =>
+      Object.entries(JSON.parse(filterKey) as DataTableFilters)
+        .filter(([, value]) => isFilterSet(value))
+        .map(([id, value]) => ({ id, value })),
+    [filterKey],
+  );
+  const filtersRef = useRef<HTMLDivElement>(null);
 
   const [ownSorting, setOwnSorting] = useState<SortingState>([]);
 
@@ -144,6 +177,7 @@ export function DataTable<TData extends RowData>({
     state: {
       sorting: sorting ?? ownSorting,
       globalFilter: query,
+      columnFilters,
       pagination: paginationState,
     },
     onSortingChange: (updater) => {
@@ -154,6 +188,7 @@ export function DataTable<TData extends RowData>({
     },
     // The server sorts too: sorting here would only reorder one page.
     manualSorting: isServer && !!onSortingChange,
+    defaultColumn: DEFAULT_COLUMN,
     globalFilterFn: searchFilterFn,
     // TanStack goes by a column's first value, and leaves out true/false and lists.
     getColumnCanGlobalFilter: () => true,
@@ -188,11 +223,35 @@ export function DataTable<TData extends RowData>({
     searchRef.current?.focus();
   };
 
+  const filterColumns = canFilter
+    ? table
+        .getAllLeafColumns()
+        .filter((column) => column.columnDef.meta?.filter && column.accessorFn)
+    : [];
+  const hasFilters = filterColumns.length > 0;
+  const isFiltered = filterColumns.some((column) => isFilterSet(filterValues[column.id]));
+
+  const changeFilters = (next: DataTableFilters, isTyping: boolean) => {
+    setStaleData(data);
+    setOwnFilters(next);
+    if (onFiltersChange) onFiltersChange(next, isTyping);
+    else changePage(1);
+  };
+  const clearFilters = () => {
+    changeFilters({}, false);
+    filtersRef.current?.querySelector<HTMLElement>("select, input")?.focus();
+  };
+  const clearAll = () => {
+    if (isFiltered) clearFilters();
+    if (query) clearSearch();
+  };
+
   const matchCount = table.getRowCount();
   const hasNoMatches =
-    query !== "" && matchCount === 0 && (isServer ? !emptyState : !!data?.length);
+    (query !== "" || isFiltered) && matchCount === 0 && (isServer ? !emptyState : !!data?.length);
 
-  const searchStatus = rows.length ? getMatchLabel(matchCount) : hasNoMatches ? "No matches" : "";
+  const matchLabel = rows.length ? getMatchLabel(matchCount) : hasNoMatches ? "No matches" : "";
+  const status = (query || isFiltered) && !isLoading && !isStale ? matchLabel : "";
 
   // Sticky offsets for columns with `meta.pin`; pinned columns render first/last.
   const pinLayout = getPinLayout(sortByPin(table.getAllLeafColumns(), (column) => column));
@@ -223,7 +282,7 @@ export function DataTable<TData extends RowData>({
     content = (
       <>
         {hasNoMatches ? (
-          <DataTableNoMatches query={query} onClear={clearSearch} />
+          <DataTableNoMatches query={query} hasFilters={isFiltered} onClear={clearAll} />
         ) : (
           (emptyState ?? <DataTableEmpty />)
         )}
@@ -304,19 +363,42 @@ export function DataTable<TData extends RowData>({
     );
   }
 
+  const searchBox = hasSearch && (
+    <DataTableSearch
+      classes={classes}
+      isInBar={hasFilters}
+      value={searchText}
+      onChange={changeSearch}
+      onClear={clearSearch}
+      placeholder={appearance.searchPlaceholder}
+      status={status}
+      inputRef={searchRef}
+    />
+  );
+
   return (
-    <div style={getAppearanceStyle(appearance)} className={cn(classes.wrapper, className)}>
+    <div
+      style={getAppearanceStyle(appearance, { filters: hasFilters })}
+      className={cn(classes.wrapper, className)}
+    >
       {/* Outside the content, so it stays while the rows are replaced by a message. */}
-      {hasSearch && (
-        <DataTableSearch
-          classes={classes}
-          value={searchText}
-          onChange={changeSearch}
-          onClear={clearSearch}
-          placeholder={appearance.searchPlaceholder}
-          status={query && !isLoading && !isStale ? searchStatus : ""}
-          inputRef={searchRef}
-        />
+      {hasFilters ? (
+        <div className={classes.filterBar}>
+          {searchBox}
+          <DataTableFilterControls
+            classes={classes}
+            columns={filterColumns}
+            rows={table.getCoreRowModel().flatRows}
+            value={filterValues}
+            onChange={changeFilters}
+            onClear={clearFilters}
+            // The search box already reads out the number of matches.
+            status={hasSearch ? undefined : status}
+            groupRef={filtersRef}
+          />
+        </div>
+      ) : (
+        searchBox
       )}
       {content}
     </div>

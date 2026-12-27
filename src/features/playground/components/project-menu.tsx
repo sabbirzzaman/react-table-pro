@@ -23,7 +23,7 @@ import { useThemeMode } from "../hooks/use-theme-mode";
 import { useAppearanceStore } from "../store/use-appearance-store";
 import { withUndo } from "../store/undo";
 import { useDataStore } from "../store/use-data-store";
-import { setUrlState } from "../store/use-export-store";
+import { resetExportChoices } from "../store/use-export-store";
 
 export function ProjectMenu() {
   const mode = useThemeMode();
@@ -34,7 +34,7 @@ export function ProjectMenu() {
     withUndo("Started over", () => {
       resetAppearance(mode ?? "light");
       loadSample("orders"); // also regenerates the columns
-      setUrlState(false);
+      resetExportChoices();
     });
 
   return (

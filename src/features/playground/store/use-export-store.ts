@@ -5,13 +5,17 @@ import { STORAGE_PREFIX, safeStorage } from "./persist";
 import { registerUndo } from "./undo";
 
 type ExportStore = {
-  /** Export the hook that keeps the page, sorting and search in the link. */
+  /** Export the hook that keeps the page, sorting, search and filters in the link. */
   urlState: boolean;
+  /** Export the columns in a file of their own, for more than one table. */
+  columnsFile: boolean;
 };
+
+const DEFAULTS: ExportStore = { urlState: false, columnsFile: false };
 
 /** Choices about the exported code that don't change how the table looks. */
 export const useExportStore = create<ExportStore>()(
-  persist((): ExportStore => ({ urlState: false }), {
+  persist(() => DEFAULTS, {
     name: `${STORAGE_PREFIX}:export`,
     version: 1,
     storage: safeStorage,
@@ -20,6 +24,8 @@ export const useExportStore = create<ExportStore>()(
   }),
 );
 
-registerUndo(useExportStore, ({ urlState }) => ({ urlState }));
+registerUndo(useExportStore, ({ urlState, columnsFile }) => ({ urlState, columnsFile }));
 
-export const setUrlState = (urlState: boolean) => useExportStore.setState({ urlState });
+export const setExportChoices = (choices: Partial<ExportStore>) => useExportStore.setState(choices);
+
+export const resetExportChoices = () => useExportStore.setState(DEFAULTS);

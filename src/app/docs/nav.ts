@@ -23,9 +23,11 @@ export const DOCS_NAV = [
     items: [
       { id: "using-the-datatable-component", label: "Using <DataTable />" },
       { id: "defining-columns", label: "Defining columns" },
+      { id: "cell-formats", label: "Cell formats" },
       { id: "sorting", label: "Sorting" },
       { id: "pagination", label: "Pagination" },
       { id: "search", label: "Search" },
+      { id: "filters", label: "Filters" },
       { id: "keeping-the-view-in-the-link", label: "View in the link" },
       { id: "pinned-columns", label: "Pinned columns" },
     ],

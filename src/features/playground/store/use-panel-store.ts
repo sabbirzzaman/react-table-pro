@@ -17,9 +17,14 @@ export type SectionId =
   | "footer/total"
   | "footer/background";
 
+/** The tabs in a column's settings. */
+export type ColumnTab = "content" | "cell" | "pinning";
+
 type OpenOptions = {
   /** Moves the keyboard focus to the opened settings too. */
   focus?: boolean;
+  /** Goes to one setting inside, by its `data-setting`. */
+  setting?: "filter";
 };
 
 type PanelState = {
@@ -30,6 +35,7 @@ type PanelState = {
   sections: Partial<Record<SectionId, boolean>>;
   /** The column whose settings are open. */
   columnId: string | null;
+  columnTab: ColumnTab;
   /** What to scroll to, until the panel showing it has done so. */
   scrollTo: ({ sectionId: SectionId; columnId: string | null } & OpenOptions) | null;
 };
@@ -40,6 +46,7 @@ export const usePanelStore = create<PanelState>(() => ({
   isOpen: false,
   sections: {},
   columnId: null,
+  columnTab: "content",
   scrollTo: null,
 }));
 
@@ -50,14 +57,25 @@ export const closeControls = () => usePanelStore.setState({ isOpen: false });
 export const toggleSection = (id: SectionId, open: boolean) =>
   usePanelStore.setState(({ sections }) => ({ sections: { ...sections, [id]: open } }));
 
-export const openColumn = (columnId: string | null) => usePanelStore.setState({ columnId });
+export const openColumn = (columnId: string | null) =>
+  usePanelStore.setState({ columnId, columnTab: "content" });
 
-/** Scrolls the opened section or column to the top of the panel. Its title is the first button. */
+export const openColumnTab = (columnTab: ColumnTab) => usePanelStore.setState({ columnTab });
+
+/**
+ * Scrolls the opened section or column to the top of the panel, then on to the setting if there
+ * is one. The focus goes to the first button: the title, or the setting itself.
+ */
 export function finishOpening(element: HTMLElement | null) {
+  const { scrollTo } = usePanelStore.getState();
+  // Already done. In development, React runs effects twice.
+  if (!scrollTo) return;
+  const { focus, setting } = scrollTo;
+  const part = setting && element?.querySelector(`[data-setting=${setting}]`);
+
   element?.scrollIntoView({ block: "start" });
-  if (usePanelStore.getState().scrollTo?.focus) {
-    element?.querySelector("button")?.focus({ preventScroll: true });
-  }
+  part?.scrollIntoView({ block: "nearest" });
+  if (focus) (part || element)?.querySelector("button")?.focus({ preventScroll: true });
   usePanelStore.setState({ scrollTo: null });
 }
 
@@ -66,7 +84,7 @@ export function openSettings(sectionId: Exclude<SectionId, "columns/list">, opti
   reveal(sectionId, null, options);
 }
 
-/** The same for one column's settings. */
+/** The same for one column's settings. It keeps the open tab, unless a setting is in another. */
 export function openColumnSettings(columnId: string, options?: OpenOptions) {
   reveal("columns/list", columnId, options);
 }
@@ -77,6 +95,10 @@ function reveal(sectionId: SectionId, columnId: string | null, options?: OpenOpt
     isOpen: true,
     sections: { ...state.sections, [sectionId]: true },
     columnId: columnId ?? state.columnId,
+    // The filter is the only setting to go to, and it's in the first tab.
+    ...((options?.setting || (columnId && columnId !== state.columnId)) && {
+      columnTab: "content" as const,
+    }),
     scrollTo: { sectionId, columnId, ...options },
   }));
 }

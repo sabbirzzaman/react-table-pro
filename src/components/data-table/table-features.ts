@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 
+import type { ColumnFilterKind, ColumnFilterOption } from "./data-table-filters";
 import type { ColumnPin } from "./pinning";
 import {
   type ColumnDef,
@@ -32,6 +33,13 @@ export type DataTableColumnMeta = {
   pin?: ColumnPin;
   /** Fixed width (px) for a pinned column. Defaults to 160. */
   width?: number;
+  /** Shows a filter for the column above the header: a dropdown, or a range from and to. */
+  filter?: ColumnFilterKind;
+  /**
+   * What a "choice" filter offers. Without it, the values in the rows. Server pages only have
+   * the rows of one page, so they need the full list here.
+   */
+  filterOptions?: ColumnFilterOption[];
 };
 
 /**

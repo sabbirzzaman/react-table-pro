@@ -25,6 +25,8 @@ export const searchFilterFn = constructFilterFn({
 
 type DataTableSearchProps = {
   classes: TableClasses;
+  /** Shares a bar with the filters, which has the space and the line around it. */
+  isInBar: boolean;
   value: string;
   onChange: (value: string) => void;
   onClear: () => void;
@@ -36,6 +38,7 @@ type DataTableSearchProps = {
 
 export function DataTableSearch({
   classes,
+  isInBar,
   value,
   onChange,
   onClear,
@@ -54,7 +57,7 @@ export function DataTableSearch({
   };
 
   return (
-    <div className={classes.search}>
+    <div className={isInBar ? classes.searchInBar : classes.search}>
       <div className={classes.searchBox}>
         <MagnifyingGlassIcon size={16} weight="bold" className={classes.searchIcon} />
         <input
