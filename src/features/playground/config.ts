@@ -9,7 +9,7 @@ import {
   defaultAppearance,
 } from "@/components/data-table";
 
-import type { ColumnConfig, FontId } from "./types";
+import type { CellFormat, ColumnConfig, FontId } from "./types";
 
 export type ThemeMode = "light" | "dark";
 
@@ -324,6 +324,164 @@ export const TABLE_THEMES: TableTheme[] = [
     },
   },
 ];
+
+export const DEFAULT_BADGE_COLOR = "#64748b";
+
+/** Text on a badge is mixed with the table's text color, so all of these read well. */
+export const BADGE_COLOR_PRESETS = [
+  DEFAULT_BADGE_COLOR,
+  "#16a34a",
+  "#eab308",
+  "#ea580c",
+  "#dc2626",
+  "#db2777",
+  "#7c3aed",
+  "#2563eb",
+];
+
+/** For values without a meaning we know. Green, yellow and red say something, so they come last. */
+export const BADGE_COLORS = [
+  "#2563eb", // blue
+  "#7c3aed", // purple
+  "#0d9488", // teal
+  "#db2777", // pink
+  "#ea580c", // orange
+  "#92400e", // brown
+  "#0891b2", // cyan
+  "#65a30d", // lime
+  "#c026d3", // magenta
+  "#16a34a", // green
+  "#eab308", // yellow
+  "#dc2626", // red
+];
+
+/** The color people expect for common values. Lowercase, with spaces between words. */
+export const BADGE_MEANINGS: { color: string; words: string[] }[] = [
+  {
+    color: "#16a34a",
+    words: [
+      "paid",
+      "active",
+      "success",
+      "successful",
+      "succeeded",
+      "completed",
+      "complete",
+      "done",
+      "approved",
+      "delivered",
+      "enabled",
+      "online",
+      "in stock",
+      "available",
+      "yes",
+      "true",
+    ],
+  },
+  {
+    color: "#eab308",
+    words: [
+      "pending",
+      "waiting",
+      "processing",
+      "in progress",
+      "in review",
+      "on hold",
+      "paused",
+      "warning",
+      "low stock",
+      "partial",
+    ],
+  },
+  {
+    color: "#dc2626",
+    words: [
+      "failed",
+      "error",
+      "rejected",
+      "declined",
+      "cancelled",
+      "canceled",
+      "blocked",
+      "banned",
+      "overdue",
+      "expired",
+      "unpaid",
+      "offline",
+      "out of stock",
+      "unavailable",
+      "no",
+      "false",
+    ],
+  },
+];
+
+/** A longer list of values wouldn't be a list of statuses, and would fill the panel. */
+export const BADGE_COLOR_LIMIT = 20;
+
+/** Only the ones that fit a column's data are offered. */
+export const FORMAT_OPTIONS: { value: CellFormat; label: string; hint: string }[] = [
+  { value: "text", label: "Text", hint: "As in the data" },
+  { value: "number", label: "Number", hint: "1,234" },
+  { value: "currency", label: "Currency", hint: "$ or €" },
+  { value: "date", label: "Date", hint: "Short or long" },
+  { value: "badge", label: "Badge", hint: "Colored label" },
+  { value: "link", label: "Link", hint: "Page or email" },
+  { value: "boolean", label: "Yes or no", hint: "Check or cross" },
+];
+
+export const DECIMAL_OPTIONS = [
+  { value: "auto", label: "Automatic" },
+  ...["0", "1", "2", "3", "4"].map((value) => ({ value, label: value })),
+];
+
+export const DATE_STYLE_OPTIONS: {
+  value: ColumnConfig["dateStyle"];
+  label: string;
+  hint: string;
+}[] = [
+  { value: "short", label: "Short", hint: "Oct 14, 2026" },
+  { value: "long", label: "Long", hint: "October 14, 2026" },
+  { value: "time", label: "With time", hint: "Oct 14, 2026, 2:30 PM" },
+];
+
+/** The most used ones. Any other code works in the exported file. */
+export const CURRENCY_OPTIONS = [
+  { value: "USD", label: "USD", hint: "US dollar" },
+  { value: "EUR", label: "EUR", hint: "Euro" },
+  { value: "GBP", label: "GBP", hint: "British pound" },
+  { value: "AED", label: "AED", hint: "UAE dirham" },
+  { value: "AUD", label: "AUD", hint: "Australian dollar" },
+  { value: "BDT", label: "BDT", hint: "Bangladeshi taka" },
+  { value: "BRL", label: "BRL", hint: "Brazilian real" },
+  { value: "CAD", label: "CAD", hint: "Canadian dollar" },
+  { value: "CHF", label: "CHF", hint: "Swiss franc" },
+  { value: "CNY", label: "CNY", hint: "Chinese yuan" },
+  { value: "IDR", label: "IDR", hint: "Indonesian rupiah" },
+  { value: "INR", label: "INR", hint: "Indian rupee" },
+  { value: "JPY", label: "JPY", hint: "Japanese yen" },
+  { value: "KRW", label: "KRW", hint: "South Korean won" },
+  { value: "MXN", label: "MXN", hint: "Mexican peso" },
+  { value: "NGN", label: "NGN", hint: "Nigerian naira" },
+  { value: "PKR", label: "PKR", hint: "Pakistani rupee" },
+  { value: "PLN", label: "PLN", hint: "Polish zloty" },
+  { value: "SAR", label: "SAR", hint: "Saudi riyal" },
+  { value: "SEK", label: "SEK", hint: "Swedish krona" },
+  { value: "SGD", label: "SGD", hint: "Singapore dollar" },
+  { value: "TRY", label: "TRY", hint: "Turkish lira" },
+  { value: "ZAR", label: "ZAR", hint: "South African rand" },
+];
+
+/** Only the ones that fit a column's data are offered. */
+export const FILTER_OPTIONS: { value: ColumnConfig["filter"]; label: string; hint?: string }[] = [
+  { value: "none", label: "None" },
+  { value: "choice", label: "Choice", hint: "A dropdown" },
+  { value: "number", label: "Number range", hint: "From and to" },
+  { value: "date", label: "Date range", hint: "From and to" },
+];
+
+/** A dropdown with more choices than this is no help, and would fill the exported file. */
+export const FILTER_CHOICE_LIMIT = 50;
 
 export const PIN_OPTIONS: { value: ColumnConfig["pin"]; label: string }[] = [
   { value: "none", label: "None" },

@@ -10,22 +10,61 @@ export function DataTableLoading({ children = "Loading..." }: { children?: React
   );
 }
 
-/** There is data, but none of it matches the search. */
-export function DataTableNoMatches({ query, onClear }: { query: string; onClear: () => void }) {
+type DataTableNoMatchesProps = {
+  /** The search text, or "" without a search. */
+  query: string;
+  hasFilters?: boolean;
+  /** Clears whatever is on. */
+  onClear: () => void;
+};
+
+/** There is data, but none of it matches the search and the filters. */
+export function DataTableNoMatches({
+  query,
+  hasFilters = false,
+  onClear,
+}: DataTableNoMatchesProps) {
   return (
     <DataTableEmpty
-      title={`No matches for "${query}"`}
-      description="Check the spelling, or try fewer words."
+      title={query ? `No matches for "${query}"` : "No matches"}
+      description={
+        !hasFilters
+          ? "Check the spelling, or try fewer words."
+          : query
+            ? "The filters are on too, so a match can be hidden by them."
+            : "No rows fit these filters."
+      }
       action={
-        <button
-          type="button"
-          onClick={onClear}
-          className="rounded text-sm font-medium text-(--dt-text) underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40"
-        >
-          Clear search
-        </button>
+        <EmptyAction onClick={onClear}>
+          {!hasFilters ? "Clear search" : query ? "Clear search and filters" : "Clear filters"}
+        </EmptyAction>
       }
     />
+  );
+}
+
+type DataTablePastEndProps = { page: number; pageCount: number; onFirstPage: () => void };
+
+/** Server pages: there are rows, but not on this page. */
+export function DataTablePastEnd({ page, pageCount, onFirstPage }: DataTablePastEndProps) {
+  return (
+    <DataTableEmpty
+      title={`There is no page ${page}`}
+      description={`The last page is ${pageCount}.`}
+      action={<EmptyAction onClick={onFirstPage}>Go to page 1</EmptyAction>}
+    />
+  );
+}
+
+function EmptyAction({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded text-sm font-medium text-(--dt-text) underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40"
+    >
+      {children}
+    </button>
   );
 }
 

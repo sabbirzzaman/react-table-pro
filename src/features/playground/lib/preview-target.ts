@@ -10,10 +10,13 @@ export type PreviewTarget = {
   /** Names the part, e.g. "Customer column". */
   label: string;
 } & (
-  { columnId: string } | { sectionId: Extract<SectionId, `footer/${string}` | "columns/search"> }
+  | { columnId: string; setting?: "filter" }
+  | { sectionId: Extract<SectionId, `footer/${string}` | "columns/search"> }
 );
 
 const SEARCH = "div:has(> div > input[type=search])";
+/** One filter, with its label. The button that clears them all isn't in a `div`. */
+const FILTER = "[role=group][aria-label=Filters] > div";
 const FOOTER = "[data-slot=table-container] + *";
 
 /** Pinned columns are drawn first and last, whatever their place in the list. */
@@ -40,6 +43,20 @@ export function getPreviewTarget(from: Element, columns: ColumnConfig[]): Previe
     // The button that clears the box keeps working.
     if (from.closest("button")) return null;
     return { element: search, label: "Search box", sectionId: "columns/search" };
+  }
+
+  const filter = from.closest(FILTER);
+  if (filter) {
+    const filters = [...filter.parentElement!.querySelectorAll(":scope > div")];
+    // Filters keep the order of the list, also those of pinned columns.
+    const column = columns.filter((column) => column.filter !== "none")[filters.indexOf(filter)];
+    if (!column) return null;
+    return {
+      element: filter,
+      label: `${getColumnTitle(column)} filter`,
+      columnId: column.id,
+      setting: "filter",
+    };
   }
 
   const footer = from.closest(FOOTER);
@@ -74,9 +91,11 @@ export function measureTarget(
 
   const origin = container.getBoundingClientRect();
   const { left, top, right, bottom } =
-    "columnId" in target
-      ? getColumnEdges(target.element as HTMLTableCellElement, columns)
-      : target.element.getBoundingClientRect();
+    target.element instanceof HTMLTableCellElement
+      ? getColumnEdges(target.element, columns)
+      : target.element.matches(FILTER)
+        ? addSpace(target.element.getBoundingClientRect())
+        : target.element.getBoundingClientRect();
   if (right <= left || bottom <= top) return null;
 
   return {
@@ -87,6 +106,14 @@ export function measureTarget(
     alignEnd: (left + right) / 2 > (origin.left + origin.right) / 2,
   };
 }
+
+/** Filters have no space of their own, so the outline would cover the label. */
+const addSpace = ({ left, top, right, bottom }: DOMRect, space = 6) => ({
+  left: left - space,
+  top: top - space,
+  right: right + space,
+  bottom: bottom + space,
+});
 
 /** A column's edges, without what is scrolled out of view or behind the pinned columns. */
 function getColumnEdges(cell: HTMLTableCellElement, columns: ColumnConfig[]) {

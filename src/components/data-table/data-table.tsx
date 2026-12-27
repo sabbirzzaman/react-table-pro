@@ -10,7 +10,7 @@ import {
   FlexRender,
   useTable,
 } from "@tanstack/react-table";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import {
   Table,
@@ -30,9 +30,20 @@ import {
   getTableClasses,
   hasFooter,
 } from "./appearance";
+import {
+  type DataTableFilters,
+  DataTableFilterControls,
+  columnFilterFn,
+  isFilterSet,
+} from "./data-table-filters";
 import { DataTableFooter } from "./data-table-footer";
 import { DataTableSearch, searchFilterFn } from "./data-table-search";
-import { DataTableEmpty, DataTableLoading, DataTableNoMatches } from "./data-table-states";
+import {
+  DataTableEmpty,
+  DataTableLoading,
+  DataTableNoMatches,
+  DataTablePastEnd,
+} from "./data-table-states";
 import { type PinInfo, getPinLayout, sortByPin } from "./pinning";
 import {
   type DataTableColumnDef,
@@ -42,6 +53,9 @@ import {
 
 // Stable fallback — a new `[]` every render would invalidate TanStack's row models.
 const EMPTY_DATA: never[] = [];
+
+/** For columns without a `filterFn` of their own. */
+const DEFAULT_COLUMN = { filterFn: columnFilterFn };
 
 /** Server-side pagination: `data` is the current page, `total` the full row count. */
 export type DataTableServerPagination = {
@@ -81,9 +95,17 @@ export type DataTableProps<TData extends RowData> = {
   search?: string;
   onSearchChange?: (search: string) => void;
   /**
+   * Controlled filters by column id, for columns with `meta.filter` — omit both to let the
+   * table filter on its own. With server pages the server filters, so the controls need
+   * `onFiltersChange`. `isTyping` tells it to wait before asking the server: more keys may
+   * follow.
+   */
+  filters?: DataTableFilters;
+  onFiltersChange?: (filters: DataTableFilters, isTyping: boolean) => void;
+  /**
    * Server pages, or just the page to show — omit to let the table keep its own page
-   * (when `appearance.pagination` is on). If you also handle `onSortingChange` or
-   * `onSearchChange`, go back to page 1 there.
+   * (when `appearance.pagination` is on). If you also handle `onSortingChange`,
+   * `onSearchChange` or `onFiltersChange`, go back to page 1 there.
    */
   pagination?: DataTableServerPagination | DataTablePageControl;
   getRowId?: (row: TData, index: number) => string;
@@ -102,6 +124,8 @@ export function DataTable<TData extends RowData>({
   onSortingChange,
   search,
   onSearchChange,
+  filters,
+  onFiltersChange,
   pagination,
   getRowId,
   onRowClick,
@@ -121,15 +145,28 @@ export function DataTable<TData extends RowData>({
   const query = hasSearch ? searchText.trim() : "";
   const searchRef = useRef<HTMLInputElement>(null);
 
+  // The same goes for filters. By content, as a new object every render would filter again.
+  const canFilter = !isServer || !!onFiltersChange;
+  const [ownFilters, setOwnFilters] = useState<DataTableFilters>({});
+  const filterValues = filters ?? ownFilters;
+  const filterKey = JSON.stringify(filterValues);
+  const columnFilters = useMemo(
+    () =>
+      Object.entries(JSON.parse(filterKey) as DataTableFilters)
+        .filter(([, value]) => isFilterSet(value))
+        .map(([id, value]) => ({ id, value })),
+    [filterKey],
+  );
+  const filtersRef = useRef<HTMLDivElement>(null);
+
   const [ownSorting, setOwnSorting] = useState<SortingState>([]);
 
-  // Past the end (fewer rows than before, or an old link) it shows the last page.
   const [ownPage, setOwnPage] = useState(1);
   const page = pagination?.page ?? ownPage;
-  const clientPageCount = Math.max(1, Math.ceil((data?.length ?? 0) / appearance.pageSize));
-  const paginationState: PaginationState = isServer
-    ? { pageIndex: page - 1, pageSize: pagination.pageSize }
-    : { pageIndex: Math.min(page, clientPageCount) - 1, pageSize: appearance.pageSize };
+  const paginationState: PaginationState = {
+    pageIndex: page - 1,
+    pageSize: isServer ? pagination.pageSize : appearance.pageSize,
+  };
 
   const changePage = (next: number) => {
     if (pagination) pagination.onPageChange(next);
@@ -144,6 +181,7 @@ export function DataTable<TData extends RowData>({
     state: {
       sorting: sorting ?? ownSorting,
       globalFilter: query,
+      columnFilters,
       pagination: paginationState,
     },
     onSortingChange: (updater) => {
@@ -154,6 +192,7 @@ export function DataTable<TData extends RowData>({
     },
     // The server sorts too: sorting here would only reorder one page.
     manualSorting: isServer && !!onSortingChange,
+    defaultColumn: DEFAULT_COLUMN,
     globalFilterFn: searchFilterFn,
     // TanStack goes by a column's first value, and leaves out true/false and lists.
     getColumnCanGlobalFilter: () => true,
@@ -168,9 +207,16 @@ export function DataTable<TData extends RowData>({
     rowCount: pagination?.total,
   });
 
-  const rows = appearance.pagination
-    ? table.getRowModel().rows
-    : table.getPrePaginatedRowModel().rows;
+  // Past the end (an old link, or fewer matches than before) it shows the last page. Only the
+  // table knows how many rows match, so this can't go into its state above.
+  const { pageSize } = paginationState;
+  const pageCount = Math.max(1, table.getPageCount());
+  const currentPage = isServer ? page : Math.min(page, pageCount);
+  const matches = table.getPrePaginatedRowModel().rows;
+  const rows =
+    isServer || !appearance.pagination
+      ? matches
+      : matches.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   // The rows from before the last key: server pages show them until the new ones arrive.
   const [staleData, setStaleData] = useState<TData[]>();
@@ -188,11 +234,38 @@ export function DataTable<TData extends RowData>({
     searchRef.current?.focus();
   };
 
+  const filterColumns = canFilter
+    ? table
+        .getAllLeafColumns()
+        .filter((column) => column.columnDef.meta?.filter && column.accessorFn)
+    : [];
+  const hasFilters = filterColumns.length > 0;
+  const isFiltered = filterColumns.some((column) => isFilterSet(filterValues[column.id]));
+
+  const changeFilters = (next: DataTableFilters, isTyping: boolean) => {
+    setStaleData(data);
+    setOwnFilters(next);
+    if (onFiltersChange) onFiltersChange(next, isTyping);
+    else changePage(1);
+  };
+  const clearFilters = () => {
+    changeFilters({}, false);
+    filtersRef.current?.querySelector<HTMLElement>("select, input")?.focus();
+  };
+  const clearAll = () => {
+    if (isFiltered) clearFilters();
+    if (query) clearSearch();
+  };
+
   const matchCount = table.getRowCount();
   const hasNoMatches =
-    query !== "" && matchCount === 0 && (isServer ? !emptyState : !!data?.length);
+    (query !== "" || isFiltered) && matchCount === 0 && (isServer ? !emptyState : !!data?.length);
 
-  const searchStatus = rows.length ? getMatchLabel(matchCount) : hasNoMatches ? "No matches" : "";
+  // Only the server can cut off its own pages, so here the way back is a button.
+  const isPastEnd = isServer && !rows.length && matchCount > 0 && page > pageCount;
+
+  const matchLabel = rows.length ? getMatchLabel(matchCount) : hasNoMatches ? "No matches" : "";
+  const status = (query || isFiltered) && !isLoading && !isStale ? matchLabel : "";
 
   // Sticky offsets for columns with `meta.pin`; pinned columns render first/last.
   const pinLayout = getPinLayout(sortByPin(table.getAllLeafColumns(), (column) => column));
@@ -208,8 +281,8 @@ export function DataTable<TData extends RowData>({
     <DataTableFooter
       appearance={appearance}
       classes={classes}
-      page={paginationState.pageIndex + 1}
-      pageSize={paginationState.pageSize}
+      page={currentPage}
+      pageSize={pageSize}
       total={matchCount}
       onPageChange={(page) => table.setPageIndex(page - 1)}
     />
@@ -222,12 +295,14 @@ export function DataTable<TData extends RowData>({
   } else if (!rows.length) {
     content = (
       <>
-        {hasNoMatches ? (
-          <DataTableNoMatches query={query} onClear={clearSearch} />
+        {isPastEnd ? (
+          <DataTablePastEnd page={page} pageCount={pageCount} onFirstPage={() => changePage(1)} />
+        ) : hasNoMatches ? (
+          <DataTableNoMatches query={query} hasFilters={isFiltered} onClear={clearAll} />
         ) : (
           (emptyState ?? <DataTableEmpty />)
         )}
-        {/* A page past the end: keep the page buttons, so there is a way back. */}
+        {/* A page past the end: keep the page buttons too. */}
         {appearance.pagination && matchCount > 0 && footer}
       </>
     );
@@ -304,19 +379,42 @@ export function DataTable<TData extends RowData>({
     );
   }
 
+  const searchBox = hasSearch && (
+    <DataTableSearch
+      classes={classes}
+      isInBar={hasFilters}
+      value={searchText}
+      onChange={changeSearch}
+      onClear={clearSearch}
+      placeholder={appearance.searchPlaceholder}
+      status={status}
+      inputRef={searchRef}
+    />
+  );
+
   return (
-    <div style={getAppearanceStyle(appearance)} className={cn(classes.wrapper, className)}>
+    <div
+      style={getAppearanceStyle(appearance, { filters: hasFilters })}
+      className={cn(classes.wrapper, className)}
+    >
       {/* Outside the content, so it stays while the rows are replaced by a message. */}
-      {hasSearch && (
-        <DataTableSearch
-          classes={classes}
-          value={searchText}
-          onChange={changeSearch}
-          onClear={clearSearch}
-          placeholder={appearance.searchPlaceholder}
-          status={query && !isLoading && !isStale ? searchStatus : ""}
-          inputRef={searchRef}
-        />
+      {hasFilters ? (
+        <div className={classes.filterBar}>
+          {searchBox}
+          <DataTableFilterControls
+            classes={classes}
+            columns={filterColumns}
+            rows={table.getCoreRowModel().flatRows}
+            value={filterValues}
+            onChange={changeFilters}
+            onClear={clearFilters}
+            // The search box already reads out the number of matches.
+            status={hasSearch ? undefined : status}
+            groupRef={filtersRef}
+          />
+        </div>
+      ) : (
+        searchBox
       )}
       {content}
     </div>

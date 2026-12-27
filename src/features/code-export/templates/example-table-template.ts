@@ -1,17 +1,11 @@
 import type { TableAppearance } from "@/components/data-table";
-import {
-  DEFAULT_FONT_SIZE,
-  DEFAULT_FONT_WEIGHT,
-  FONT_WEIGHTS,
-  getFontOption,
-} from "@/features/playground/config";
-import { ALIGN_CLASSES } from "@/features/playground/lib/columns";
-import { getByPath, isPlainObject, resolvePath } from "@/features/playground/lib/object-paths";
+import { isPlainObject } from "@/features/playground/lib/object-paths";
 import type { ColumnConfig, DataSource, Row } from "@/features/playground/types";
 
-import { inferRowType } from "../infer-row-type";
 import { type PagedSource, hasPagedExample } from "../paged-example";
 import type { ExportInput } from "../types";
+import { renderColumnParts } from "./columns-template";
+import { renderAccess } from "./render-access";
 
 type ApiSource = Extract<DataSource, { type: "api" }>;
 
@@ -19,125 +13,6 @@ type ApiSource = Extract<DataSource, { type: "api" }>;
 const INLINE_ROW_LIMIT = 50;
 
 const str = (value: string) => JSON.stringify(value);
-
-/** `json` + ["data", "my items"] → `json.data["my items"]`. */
-function renderAccess(root: string, keys: string[], { optional = false } = {}): string {
-  return keys.reduce((code, key, index) => {
-    const chain = optional && index > 0 ? "?." : "";
-    return /^[A-Za-z_$][\w$]*$/.test(key)
-      ? `${code}${chain || "."}${key}`
-      : `${code}${chain}[${str(key)}]`;
-  }, root);
-}
-
-/** Tailwind classes for a column's body cells (font, size, weight, color). */
-export function getCellClassName(column: ColumnConfig): string {
-  return [
-    getFontOption(column.fontFamily).className,
-    column.fontSize !== DEFAULT_FONT_SIZE && `text-[${column.fontSize}px]`,
-    column.fontWeight !== DEFAULT_FONT_WEIGHT &&
-      FONT_WEIGHTS.find((weight) => weight.value === column.fontWeight)?.className,
-    column.textColor && `text-[${column.textColor}]`,
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
-
-/**
- * Written into the export when a column needs it, so cells match the preview.
- *
- * Note: this is a copy of `formatCellValue` — keep them in sync.
- */
-const FORMAT_CELL_SOURCE = `/** Turns booleans, objects and empty values into display text. */
-function formatCell(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  return typeof value === "object" ? JSON.stringify(value) : String(value);
-}
-
-`;
-
-/** React can't render booleans or objects directly. Checks every row, as values can be mixed. */
-const needsFormatting = (column: ColumnConfig, rows: Row[]) =>
-  rows.some((row) => {
-    const value = getByPath(row, column.accessorKey);
-    return typeof value === "boolean" || (typeof value === "object" && value !== null);
-  });
-
-/** The keys `path` goes through, from the first row that has it. */
-function findKeys(rows: Row[], path: string): string[] | null {
-  for (const row of rows) {
-    const keys = resolvePath(row, path);
-    if (keys) return keys;
-  }
-  return null;
-}
-
-type RenderColumnOptions = { id: string | null; isFormatted: boolean };
-
-function renderColumn(
-  column: ColumnConfig,
-  rows: Row[],
-  { id, isFormatted }: RenderColumnOptions,
-): string {
-  const props: string[] = [];
-
-  // TanStack reads every dot as nesting, so keys that contain one need a function and an id.
-  const keys = findKeys(rows, column.accessorKey);
-  const hasDottedKey = keys?.some((key) => key.includes("."));
-  if (hasDottedKey) id ??= column.accessorKey;
-
-  if (id) props.push(`id: ${str(id)}`);
-  props.push(`header: ${str(column.header)}`);
-  if (!column.sortable) props.push("enableSorting: false");
-
-  if (isFormatted) props.push("cell: (info) => formatCell(info.getValue())");
-
-  const meta = [
-    column.align !== "left" && `className: ${str(ALIGN_CLASSES[column.align])}`,
-    getCellClassName(column) && `cellClassName: ${str(getCellClassName(column))}`,
-    column.pin !== "none" && `pin: ${str(column.pin)}, width: ${column.width}`,
-  ].filter(Boolean);
-  if (meta.length) props.push(`meta: { ${meta.join(", ")} }`);
-
-  const accessor =
-    keys && hasDottedKey
-      ? `(row) => ${renderAccess("row", keys, { optional: true })}`
-      : str(column.accessorKey);
-
-  return `  col.accessor(${accessor}, { ${props.join(", ")} }),`;
-}
-
-/** Only what TanStack wouldn't come up with itself: it turns "address.city" into "address_city". */
-function getColumnId(key: string, count: number, isPaged: boolean): string | null {
-  if (count > 1) return `${key}_${count}`;
-  return isPaged && key.includes(".") ? key : null;
-}
-
-type RenderColumnsOptions = {
-  formatted: Set<ColumnConfig>;
-  /** The ids are sent to the API to sort by, so they have to be the data keys. */
-  isPaged: boolean;
-};
-
-function renderColumns(
-  columns: ColumnConfig[],
-  rows: Row[],
-  { formatted, isPaged }: RenderColumnsOptions,
-): string {
-  // Two columns on the same key need explicit ids.
-  const seen = new Map<string, number>();
-
-  return columns
-    .map((column) => {
-      const count = (seen.get(column.accessorKey) ?? 0) + 1;
-      seen.set(column.accessorKey, count);
-      return renderColumn(column, rows, {
-        id: getColumnId(column.accessorKey, count, isPaged),
-        isFormatted: formatted.has(column),
-      });
-    })
-    .join("\n");
-}
 
 function renderData(source: DataSource, rows: Row[]): string {
   if (source.type === "api") return `const API_URL = ${str(source.url)};`;
@@ -239,21 +114,61 @@ ${hook}  const [data, setData] = useState<Row[]>([]);
 }`;
 }
 
+type PagedOptions = {
+  rowIdProp: string;
+  urlState: boolean;
+  /** The columns with a filter. */
+  filtered: ColumnConfig[];
+};
+
+/** Keys in a number field arrive one by one, like in the search box. Other filters don't. */
+const hasNumberFilter = (columns: ColumnConfig[]) =>
+  columns.some((column) => column.filter === "number");
+
+/** Puts the filters in the address, by column id, which is the data key here. */
+function renderFilterParameters(filtered: ColumnConfig[]): string {
+  if (!filtered.length) return "";
+  const names = filtered.flatMap(({ accessorKey: key, filter }) =>
+    filter === "choice" ? [key] : [`${key}_from`, `${key}_to`],
+  );
+  return `
+  // The filters that are set: ${[...new Set(names)].join(", ")}
+  for (const [name, filter] of Object.entries(filters)) {
+    if (typeof filter === "string") {
+      url.searchParams.set(name, filter);
+    } else {
+      if (filter.from) url.searchParams.set(\`\${name}_from\`, filter.from);
+      if (filter.to) url.searchParams.set(\`\${name}_to\`, filter.to); // up to and including
+    }
+  }
+`;
+}
+
 /** The request side of an example that asks for one page at a time. */
-function renderBuildUrl({ pageSize, search }: TableAppearance, urlState: boolean): string {
-  const comment = search
-    ? "The address of one page of the search results, in the order the user picked."
-    : "The address of one page, in the order the user picked.";
+function renderBuildUrl(
+  { pageSize, search }: TableAppearance,
+  { urlState, filtered }: PagedOptions,
+): string {
+  const hasFilters = filtered.length > 0;
+  const rows = hasFilters
+    ? ` of the rows that match the ${search ? "search and the " : ""}filters`
+    : search
+      ? " of the search results"
+      : "";
+  const lineBreak = hasFilters && search ? "\n *" : "";
+  const comment = `The address of one page${rows},${lineBreak} in the order the user picked.`;
 
   const type = urlState ? "TableView" : "PageRequest";
-  const parameters = search
-    ? `{ page, sorting, search }: ${type}`
-    : urlState
-      ? `{ page, sorting }: ${type}`
+  const parameters =
+    search || hasFilters || urlState
+      ? `{ page, sorting${search ? ", search" : ""}${hasFilters ? ", filters" : ""} }: ${type}`
       : "page: number, sorting: SortingState";
 
+  const delay = hasFilters ? "TYPING_DELAY" : "SEARCH_DELAY";
+  const isTyped = search || hasNumberFilter(filtered);
+
   return `const PAGE_SIZE = ${pageSize};
-${search && !urlState ? "/** How long to wait (ms) after the last key before asking the API. */\nconst SEARCH_DELAY = 300;\n" : ""}
+${isTyped && !urlState ? `/** How long to wait (ms) after the last key before asking the API. */\nconst ${delay} = 300;\n` : ""}
 /**
  * ${comment}
  * Every API has its own names for these parameters: change them to match yours.
@@ -269,15 +184,17 @@ function buildUrl(${parameters}) {
     url.searchParams.set("sort", sort.id);
     url.searchParams.set("order", sort.desc ? "desc" : "asc");
   }
-${search ? '  if (search.trim()) url.searchParams.set("search", search.trim());\n' : ""}  return url.toString();
+${search ? '  if (search.trim()) url.searchParams.set("search", search.trim());\n' : ""}${renderFilterParameters(filtered)}  return url.toString();
 }`;
 }
 
 function renderPagedComponent(
   { search }: TableAppearance,
   source: PagedSource,
-  { rowIdProp, urlState }: { rowIdProp: string; urlState: boolean },
+  { rowIdProp, urlState, filtered }: PagedOptions,
 ): string {
+  const hasFilters = filtered.length > 0;
+  const isTyped = search || hasNumberFilter(filtered);
   const totalKeys = getTotalKeys(source);
 
   const read = totalKeys.length
@@ -297,7 +214,7 @@ function renderPagedComponent(
         setAnswer({ request, rows, total, hasFailed: false });
       })`;
 
-  const load = `fetch(buildUrl(${search || urlState ? "request" : "request.page, request.sorting"}), { signal: controller.signal })
+  const load = `fetch(buildUrl(${search || hasFilters || urlState ? "request" : "request.page, request.sorting"}), { signal: controller.signal })
       ${read}
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -306,14 +223,14 @@ function renderPagedComponent(
         setAnswer((last) => ({ request, rows: [], total: last?.total ?? 0, hasFailed: true }));
       });`;
 
-  if (urlState) return renderPagedUrlComponent({ search, load, rowIdProp });
+  if (urlState) return renderPagedUrlComponent({ search, hasFilters, load, rowIdProp });
 
-  const effect = search
+  const effect = isTyped
     ? `const load = () => {
       ${load}
     };
     // Waits until the typing stops. Everything else is asked for right away.
-    const timer = setTimeout(load, request.isTyping ? SEARCH_DELAY : 0);
+    const timer = setTimeout(load, request.isTyping ? ${hasFilters ? "TYPING_DELAY" : "SEARCH_DELAY"} : 0);
 
     return () => {
       clearTimeout(timer);
@@ -324,13 +241,51 @@ function renderPagedComponent(
     return () => controller.abort();`;
 
   // A click after typing shouldn't wait for the typing to stop.
-  const notTyping = search ? ", isTyping: false" : "";
+  const notTyping = isTyped ? ", isTyping: false" : "";
 
-  return `type PageRequest = { page: number; sorting: SortingState${search ? "; search: string; isTyping: boolean" : ""} };
+  const nextSorting = 'typeof updater === "function" ? updater(request.sorting) : updater';
+  const code = hasFilters
+    ? {
+        change: `
+  // Starts from the latest request: clearing the search and the filters are two changes in a row.
+  const change = (next: Partial<PageRequest>) =>
+    setRequest((last) => ({ ...last${notTyping}, ...next }));
+`,
+        retry: "change({})",
+        onSortingChange: `// A new order starts at the first page.
+        change({ page: 1, sorting: ${nextSorting} })`,
+        onSearchChange: "change({ page: 1, search, isTyping: true })",
+        onPageChange: "change({ page })",
+      }
+    : {
+        change: "",
+        retry: `setRequest({ ...request${notTyping} })`,
+        onSortingChange: `// A new order starts at the first page.
+        setRequest({${search ? "\n          ...request," : ""}
+          page: 1,
+          sorting: ${nextSorting},${search ? "\n          isTyping: false," : ""}
+        })`,
+        onSearchChange: "setRequest({ ...request, page: 1, search, isTyping: true })",
+        onPageChange: `setRequest({ ...request, page${notTyping} })`,
+      };
+
+  const fields = [
+    ["page", "number", "1"],
+    ["sorting", "SortingState", "[]"],
+    ...(search ? [["search", "string", '""']] : []),
+    ...(hasFilters ? [["filters", "DataTableFilters", "{}"]] : []),
+    ...(isTyped ? [["isTyping", "boolean", "false"]] : []),
+  ];
+
+  const filterProps = hasNumberFilter(filtered)
+    ? "onFiltersChange={(filters, isTyping) => change({ page: 1, filters, isTyping })}"
+    : "onFiltersChange={(filters) => change({ page: 1, filters })}";
+
+  return `type PageRequest = { ${fields.map(([name, type]) => `${name}: ${type}`).join("; ")} };
 type PageAnswer = { request: PageRequest; rows: Row[]; total: number; hasFailed: boolean };
 
 export function ExampleTable() {
-  const [request, setRequest] = useState<PageRequest>({ page: 1, sorting: []${search ? ', search: "", isTyping: false' : ""} });
+  const [request, setRequest] = useState<PageRequest>({ ${fields.map(([name, , value]) => `${name}: ${value}`).join(", ")} });
   const [answer, setAnswer] = useState<PageAnswer | null>(null);
 
   useEffect(() => {
@@ -339,7 +294,7 @@ export function ExampleTable() {
 
     ${effect}
   }, [request]);
-
+${code.change}
   // The old rows stay, faded, until the new ones are here.
   const isUpdating = answer !== null && answer.request !== request;
 
@@ -353,7 +308,7 @@ export function ExampleTable() {
         answer?.hasFailed ? (
           <span role="alert">
             The data couldn&apos;t be loaded.{" "}
-            <button type="button" className="underline" onClick={() => setRequest({ ...request${notTyping} })}>
+            <button type="button" className="underline" onClick={() => ${code.retry}}>
               Try again
             </button>
           </span>
@@ -361,17 +316,13 @@ export function ExampleTable() {
       }${rowIdProp}
       sorting={request.sorting}
       onSortingChange={(updater) =>
-        // A new order starts at the first page.
-        setRequest({${search ? "\n          ...request," : ""}
-          page: 1,
-          sorting: typeof updater === "function" ? updater(request.sorting) : updater,${search ? "\n          isTyping: false," : ""}
-        })
-      }${search ? "\n      search={request.search}\n      onSearchChange={(search) => setRequest({ ...request, page: 1, search, isTyping: true })}" : ""}
+        ${code.onSortingChange}
+      }${search ? `\n      search={request.search}\n      onSearchChange={(search) => ${code.onSearchChange}}` : ""}${hasFilters ? `\n      filters={request.filters}\n      ${filterProps}` : ""}
       pagination={{
         page: request.page,
         pageSize: PAGE_SIZE,
         total: answer?.total ?? 0,
-        onPageChange: (page) => setRequest({ ...request, page${notTyping} }),
+        onPageChange: (page) => ${code.onPageChange},
       }}
     />
   );
@@ -381,18 +332,31 @@ export function ExampleTable() {
 /** The same, but the link says what to ask for, so there is no state for it here. */
 function renderPagedUrlComponent({
   search,
+  hasFilters,
   load,
   rowIdProp,
 }: {
   search: boolean;
+  hasFilters: boolean;
   load: string;
   rowIdProp: string;
 }): string {
+  const comment = hasFilters
+    ? "The view comes from the link. What is typed is in it once the typing stops."
+    : `The page and sorting${search ? " (and the search, once the typing stops)" : ""} come from the link.`;
+  const isTyping = [
+    search && "tableProps.search !== view.search",
+    hasFilters && "tableProps.filters !== view.filters",
+  ]
+    .filter(Boolean)
+    .map((check) => ` || ${check}`)
+    .join("");
+
   return `type PageRequest = TableView & { attempt: number };
 type PageAnswer = { request: PageRequest; rows: Row[]; total: number; hasFailed: boolean };
 
 export function ExampleTable() {
-  // The page and sorting${search ? " (and the search, once the typing stops)" : ""} come from the link.
+  // ${comment}
   const { view, tableProps } = useTableUrlState({ columns });
   const [attempt, setAttempt] = useState(1);
   const [answer, setAnswer] = useState<PageAnswer | null>(null);
@@ -416,7 +380,7 @@ export function ExampleTable() {
 
   // The old rows stay, faded, until the new ones are here.
   const isUpdating =
-    answer !== null && (answer.request !== request${search ? " || tableProps.search !== view.search" : ""});
+    answer !== null && (answer.request !== request${isTyping});
 
   return (
     <DataTable
@@ -441,44 +405,38 @@ export function ExampleTable() {
 }`;
 }
 
-/** Source of the exported `example-table.tsx`: row type, columns, data and usage. */
-export function renderExampleTable({
-  appearance,
-  columns,
-  rows,
-  source,
-  urlState = false,
-}: ExportInput): string {
-  const googleFonts = [
-    ...new Set(columns.map((column) => getFontOption(column.fontFamily).googleFont)),
-  ].filter(Boolean);
+/**
+ * Source of the exported `example-table.tsx`: data and usage, with the row type and the columns
+ * in front, or imported from `columns.tsx`.
+ */
+export function renderExampleTable(input: ExportInput): string {
+  const { appearance, columns, rows, source, urlState = false, columnsFile = false } = input;
+  const parts = columnsFile ? null : renderColumnParts(input);
 
   const hasId = rows.length > 0 && isPlainObject(rows[0]) && "id" in rows[0];
   const rowIdProp = hasId ? " getRowId={(row) => String(row.id)}" : "";
 
-  // Reads every row, so do it once per column.
-  const formatted = new Set(columns.filter((column) => needsFormatting(column, rows)));
-  const formatCell = formatted.size ? FORMAT_CELL_SOURCE : "";
-
   const isPaged = hasPagedExample(appearance, source);
+  const pagedOptions: PagedOptions = {
+    rowIdProp,
+    urlState,
+    filtered: columns.filter((column) => column.filter !== "none"),
+  };
+  const tableImports = [
+    isPaged && !urlState && pagedOptions.filtered.length > 0 && "type DataTableFilters",
+    "DataTable",
+    parts && "createDataTableColumnHelper",
+  ].filter(Boolean);
 
   return `"use client";
 
-${googleFonts.length ? `// Fonts used: ${googleFonts.join(", ")} — load them in your app (next/font or Google Fonts).\n\n` : ""}${isPaged && !urlState ? 'import type { SortingState } from "@tanstack/react-table";\n' : ""}${source.type === "api" ? `import { useEffect, ${isPaged && urlState ? "useMemo, " : ""}useState } from "react";\n\n` : ""}import { DataTable, createDataTableColumnHelper } from "@/components/data-table";
+${parts?.fontNote ?? ""}${isPaged && !urlState ? 'import type { SortingState } from "@tanstack/react-table";\n' : ""}${parts?.iconImport ?? ""}${source.type === "api" ? `import { useEffect, ${isPaged && urlState ? "useMemo, " : ""}useState } from "react";\n\n` : ""}${parts ? "" : 'import { type Row, columns } from "@/components/columns";\n'}import { ${tableImports.join(", ")} } from "@/components/data-table";
 ${urlState ? `import { ${isPaged ? "type TableView, " : ""}useTableUrlState } from "@/hooks/use-table-url-state";\n` : ""}
-type Row = ${inferRowType(rows)};
-${source.type === "api" ? `\n${renderResponseType(source, isPaged)}` : ""}
-${formatCell}const col = createDataTableColumnHelper<Row>();
-
-// Defined outside the component so the reference stays stable between renders.
-const columns = col.columns([
-${renderColumns(columns, rows, { formatted, isPaged })}
-]);
-
-${renderData(source, rows)}
+${parts?.rowType ?? ""}${source.type === "api" ? `\n${renderResponseType(source, isPaged)}` : ""}
+${parts ? `${parts.columns}\n` : ""}${renderData(source, rows)}
 ${
   isPaged
-    ? `${renderBuildUrl(appearance, urlState)}\n\n${renderPagedComponent(appearance, source, { rowIdProp, urlState })}`
+    ? `${renderBuildUrl(appearance, pagedOptions)}\n\n${renderPagedComponent(appearance, source, pagedOptions)}`
     : `\n${renderComponent(source, rowIdProp, urlState)}`
 }
 `;

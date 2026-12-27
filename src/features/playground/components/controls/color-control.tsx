@@ -64,10 +64,11 @@ export function ColorControl({
           )}
           style={swatchColor ? { backgroundColor: swatchColor } : undefined}
         />
-        <span className="font-medium">{label}</span>
+        <span className="truncate font-medium">{label}</span>
         <span
           className={cn(
-            "ml-auto truncate text-xs text-muted-foreground",
+            // Makes room for a long label first.
+            "ml-auto shrink-999 truncate text-xs text-muted-foreground",
             !isEmpty && "font-mono uppercase",
           )}
         >

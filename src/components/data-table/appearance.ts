@@ -165,10 +165,11 @@ export const readableTextColor = (hex: string) => (luminance(hex) > 0.6 ? "#0a0a
  * CSS variables for the table wrapper. Only variables the current options use are
  * emitted, which also keeps the exported `theme` object short.
  * `pinning: false` drops pinned-column variables (the exporter knows when none are pinned).
+ * `filters: true` adds the ones for column filters.
  */
 export function getAppearanceVars(
   a: TableAppearance,
-  { pinning = true }: { pinning?: boolean } = {},
+  { pinning = true, filters = false }: { pinning?: boolean; filters?: boolean } = {},
 ): Record<string, string> {
   const isBar = a.hoverStyle === "bar";
   const shadowOffset = Math.round(a.pinShadowSize / 2);
@@ -198,6 +199,8 @@ export function getAppearanceVars(
     ...((a.pagination || a.search) && {
       "--dt-control-hover": "color-mix(in oklab, var(--dt-text) 8%, transparent)",
     }),
+    // The browser draws date icons and open dropdowns itself, and only knows light and dark.
+    ...(filters && { "--dt-color-scheme": isDarkColor(a.backgroundColor) ? "dark" : "light" }),
     ...(pinning &&
       a.pinShadow && {
         "--dt-pin-shadow-color": `color-mix(in oklab, ${a.pinShadowColor} ${a.pinShadowOpacity}%, transparent)`,
@@ -212,8 +215,10 @@ export function getAppearanceVars(
   };
 }
 
-export const getAppearanceStyle = (appearance: TableAppearance) =>
-  getAppearanceVars(appearance) as CSSProperties;
+export const getAppearanceStyle = (
+  appearance: TableAppearance,
+  options?: Parameters<typeof getAppearanceVars>[1],
+) => getAppearanceVars(appearance, options) as CSSProperties;
 
 /* -------------------------------------------------------------------------- */
 /* Class names                                                                */
@@ -257,6 +262,10 @@ const totalStyles: Record<TotalStyle, { text: string; value: string }> = {
     value: "",
   },
 };
+
+/** 16px on phones: iOS zooms the page in on anything smaller. */
+const filterField =
+  "h-9 rounded-md border border-(--dt-border) bg-(--dt-bg) text-base text-(--dt-text) [color-scheme:var(--dt-color-scheme)] outline-none placeholder:text-(--dt-text-muted) focus-visible:border-(--dt-primary) focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40 sm:text-sm";
 
 const join = (...classes: (string | false)[]) => classes.filter(Boolean).join(" ");
 
@@ -321,6 +330,22 @@ export function getTableClasses(a: TableAppearance) {
       "h-9 w-full rounded-md border border-(--dt-border) bg-transparent px-9 text-base text-(--dt-text) outline-none placeholder:text-(--dt-text-muted) focus-visible:border-(--dt-primary) focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40 sm:text-sm [&::-webkit-search-cancel-button]:hidden",
     searchClear:
       "absolute end-1.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded text-(--dt-text-muted) outline-none hover:bg-(--dt-control-hover) hover:text-(--dt-text) focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40",
+
+    // Filters: one bar above the header, shared with the search box.
+    filterBar:
+      "relative flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-(--dt-border) px-4 py-3",
+    searchInBar: join("relative w-full", a.searchWidth === "compact" && "sm:w-xs"),
+    filters: "flex min-w-0 flex-wrap items-end gap-x-4 gap-y-3",
+    filter: "flex min-w-0 flex-col gap-1",
+    filterLabel: "max-w-56 truncate text-xs font-medium text-(--dt-text-muted)",
+    filterSelect: `${filterField} w-full max-w-56 min-w-32 cursor-pointer appearance-none truncate ps-3 pe-8`,
+    filterCaret:
+      "pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-(--dt-text-muted)",
+    filterRange: "flex items-center gap-1.5 text-(--dt-text-muted)",
+    filterNumber: `${filterField} w-24 px-3 tabular-nums`,
+    filterDate: `${filterField} w-37 min-w-0 px-2 tabular-nums`,
+    filterClear:
+      "h-9 rounded px-1 text-sm font-medium text-(--dt-text) underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40",
 
     footer:
       "flex flex-wrap items-center justify-between gap-3 border-t border-(--dt-border) bg-(--dt-footer-bg) px-4 py-3",

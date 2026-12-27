@@ -25,17 +25,23 @@ const when = (condition: boolean, text: string) => (condition ? text : "");
 export type DataTableTemplateOptions = {
   /** Emit column pinning support (only when some column is pinned). */
   pinning: boolean;
+  /** Emit column filters (only when some column has one). All three kinds, so adding one is easy. */
+  filters: boolean;
 };
+
+/** What the template has to combine in more than one place. */
+type Features = { paginated: boolean; search: boolean; filters: boolean };
 
 export function renderDataTable(
   appearance: TableAppearance,
-  { pinning }: DataTableTemplateOptions,
+  { pinning, filters }: DataTableTemplateOptions,
 ): string {
   const c = getTableClasses(appearance);
   const { pagination: paginated, search } = appearance;
+  const features: Features = { paginated, search, filters };
   const footer = hasFooter(appearance) ? getFooterParts(appearance, c) : null;
 
-  const theme = Object.entries(getAppearanceVars(appearance, { pinning }))
+  const theme = Object.entries(getAppearanceVars(appearance, { pinning, filters }))
     .map(([name, value]) => `  ${str(name)}: ${str(value)},`)
     .join("\n");
 
@@ -52,16 +58,18 @@ import {
   ${when(search, "XIcon,")}
 } from "@phosphor-icons/react";
 import {
+  ${when(filters, "type Column,")}
   type ColumnDef,
   type Header,
   type OnChangeFn,
   ${when(paginated, "type PaginationState,")}
+  ${when(filters, "type Row,")}
   type RowData,
   type SortingState,
   FlexRender,
-  ${when(search, "columnFilteringFeature,\n  constructFilterFn,")}
+  ${when(search || filters, "columnFilteringFeature,\n  constructFilterFn,")}
   createColumnHelper,
-  ${when(search, "createFilteredRowModel,")}
+  ${when(search || filters, "createFilteredRowModel,")}
   ${when(paginated, "createPaginatedRowModel,")}
   createSortedRowModel,
   ${when(search, "globalFilteringFeature,")}
@@ -75,7 +83,7 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { type CSSProperties, type ReactNode${when(search, ", type RefObject, useRef")}${when(paginated || search, ", useState")}${when(search, ", useTransition")} } from "react";
+import { type CSSProperties, type ReactNode${when(search || filters, ", type RefObject")}${when(filters, ", useId, useMemo")}${when(search || filters, ", useRef")}${when(paginated || search || filters, ", useState")}${when(search || filters, ", useTransition")} } from "react";
 
 import {
   Table,
@@ -108,6 +116,18 @@ type DataTableColumnMeta = {
   pin?: ColumnPin;
   /** Fixed width (px) for a pinned column. */
   width?: number;`,
+  )}${when(
+    filters,
+    `
+  /** Shows a filter for the column above the header: a dropdown, or a range from and to. */
+  filter?: ColumnFilterKind;
+  /**
+   * What a "choice" filter offers. Without it, the values in the rows.${when(
+     paginated,
+     " Server pages only have\n   * the rows of one page, so they need the full list here.",
+   )}
+   */
+  filterOptions?: ColumnFilterOption[];`,
   )}
 };
 
@@ -120,8 +140,8 @@ export const dataTableFeatures = tableFeatures({
     datetime: sortFn_datetime,
     text: sortFn_text,
   },${when(
-    search,
-    "\n  columnFilteringFeature,\n  globalFilteringFeature,\n  filteredRowModel: createFilteredRowModel(),",
+    search || filters,
+    `\n  columnFilteringFeature,${when(search, "\n  globalFilteringFeature,")}\n  filteredRowModel: createFilteredRowModel(),`,
   )}
   ${when(paginated, "rowPaginationFeature,\n  paginatedRowModel: createPaginatedRowModel(),")}
   // Column meta: className applies to header + body cells, cellClassName to body cells only.
@@ -169,17 +189,27 @@ type DataTableProps<TData extends RowData> = {
   columns: DataTableColumnDef<TData>[];
   isLoading?: boolean;
   sorting?: SortingState;
-  onSortingChange?: OnChangeFn<SortingState>;${when(search, `\n  ${paginated ? "/** With server pages your API searches, so the box only shows with `onSearchChange`. */\n  " : ""}search?: string;\n  onSearchChange?: (search: string) => void;`)}
+  onSortingChange?: OnChangeFn<SortingState>;${when(search, `\n  ${paginated ? "/** With server pages your API searches, so the box only shows with `onSearchChange`. */\n  " : ""}search?: string;\n  onSearchChange?: (search: string) => void;`)}${when(
+    filters,
+    `
+  /**
+   * Filters by column id, for columns with \`meta.filter\`. Leave both out and the table filters
+   * on its own.${when(paginated, " With server pages your API filters, so they only show with `onFiltersChange`.")}
+   * \`isTyping\` means more keys may follow, so wait before asking an API.
+   */
+  filters?: DataTableFilters;
+  onFiltersChange?: (filters: DataTableFilters, isTyping: boolean) => void;`,
+  )}
   ${when(
     paginated,
     `/**
    * Server pages, or just the page to show. Leave it out and the table keeps its own page.
-   * If you also handle \`onSortingChange\`${when(search, " or `onSearchChange`")}, go back to page 1 there.
+   * If you also handle \`onSortingChange\`${when(search, `${filters ? "," : " or"} \`onSearchChange\``)}${when(filters, " or `onFiltersChange`")},${when(search && filters, "\n   *")} go back to page 1 there.
    */
   pagination?: DataTableServerPagination | DataTablePageControl;`,
   )}
   getRowId?: (row: TData, index: number) => string;
-  onRowClick?: (row: TData) => void;${when(search && paginated, '\n  /** With server pages, it also replaces the "No matches" message. */')}
+  onRowClick?: (row: TData) => void;${when((search || filters) && paginated, '\n  /** With server pages, it also replaces the "No matches" message. */')}
   emptyMessage?: ReactNode;
   className?: string;
 };
@@ -189,11 +219,11 @@ export function DataTable<TData extends RowData>({
   columns,
   isLoading = false,
   sorting,
-  onSortingChange,${when(search, "\n  search,\n  onSearchChange,")}
+  onSortingChange,${when(search, "\n  search,\n  onSearchChange,")}${when(filters, "\n  filters,\n  onFiltersChange,")}
   ${when(paginated, "pagination,")}
   getRowId,
   onRowClick,
-  ${search && paginated ? "emptyMessage," : 'emptyMessage = "No data found",'}
+  ${(search || filters) && paginated ? "emptyMessage," : 'emptyMessage = "No data found",'}
   className,
 }: DataTableProps<TData>) {
 ${when(
@@ -202,30 +232,37 @@ ${when(
   const isServer = pagination?.pageSize !== undefined;
 
 `,
-)}${when(search, renderSearchState(paginated))}${paginated ? renderPaginatedTable(search) : renderSimpleTable(search)}
+)}${when(search, renderSearchState(paginated))}${when(filters, renderFilterState(features))}${paginated ? renderPaginatedTable(features) : renderSimpleTable(features)}
 
-  const rows = table.getRowModel().rows;
-${when(search, renderSearchActions(paginated))}${when(paginated, `\n  const footer = (\n    ${footer?.usage}\n  );\n`)}${when(
+  ${
+    paginated
+      ? `const allRows = table.getPrePaginatedRowModel().rows;
+  const rows = isServer
+    ? allRows
+    : allRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);`
+      : "const rows = table.getRowModel().rows;"
+  }
+${when(search || filters, renderMatchActions(features))}${when(paginated, `\n  // Your server cuts off its own pages, so here the way back is a button.\n  const isPastEnd = isServer && !rows.length && page > pageCount && table.getRowCount() > 0;\n\n  const footer = (\n    ${footer?.usage}\n  );\n`)}${when(
     pinning,
     `
   // Sticky offsets for columns with meta.pin; pinned columns render first/last.
   const pinLayout = getPinLayout(sortByPin(table.getAllLeafColumns(), (column) => column));
 `,
-  )}
+  )}${when(filters && search, renderSearchBox(appearance, features))}
   return (
     <div style={theme} className={cn(${str(c.wrapper)}, className)}>
-      ${when(search, renderSearchUsage(appearance))}
+      ${filters ? renderFilterUsage(c, features) : when(search, renderSearchUsage(appearance, features))}
       {isLoading ? (
         <DataTableLoading />
       ) : !rows.length ? (
         ${
           paginated
             ? `<>
-          ${renderEmptyUsage(appearance)}
-          {/* A page past the end: keep the page buttons, so there is a way back. */}
+          ${renderEmptyUsage(features)}
+          {/* A page past the end: keep the page buttons too. */}
           {table.getRowCount() > 0 && footer}
         </>`
-            : renderEmptyUsage(appearance)
+            : renderEmptyUsage(features)
         }
       ) : (
         <>
@@ -323,7 +360,7 @@ function getAriaSort<TData extends RowData>(header: Header<DataTableFeatures, TD
   if (sorted === "desc") return "descending";
   return header.column.getCanSort() ? "none" : undefined;
 }
-${when(search, renderSearchSource(c))}${when(pinning, renderPinningSource(c))}${footer ? footer.component : ""}${when(paginated, PAGE_ITEMS_SOURCE)}
+${when(search, renderSearchSource(c, filters))}${when(filters, renderFilterSource(c))}${when(pinning, renderPinningSource(c))}${footer ? footer.component : ""}${when(paginated, PAGE_ITEMS_SOURCE)}
 function DataTableLoading() {
   return (
     <div className="flex h-56 w-full items-center justify-center gap-2 text-sm text-(--dt-text-muted)">
@@ -334,7 +371,7 @@ function DataTableLoading() {
 }
 
 ${
-  search
+  paginated || search || filters
     ? `type DataTableEmptyProps = { message: ReactNode; description?: ReactNode; action?: ReactNode };
 
 function DataTableEmpty({
@@ -350,41 +387,42 @@ function DataTableEmpty({
         <TrayIcon size={24} weight="duotone" />
       </div>
       <div className="space-y-1">
-        <p className="text-sm font-semibold${when(search, " wrap-anywhere")}">{message}</p>
+        <p className="text-sm font-semibold${when(search || filters, " wrap-anywhere")}">{message}</p>
         <p className="max-w-xs text-sm text-(--dt-text-muted)">
-          ${search ? "{description}" : "Once there is data, it will show up here."}
+          ${paginated || search || filters ? "{description}" : "Once there is data, it will show up here."}
         </p>
       </div>
-      ${when(search, "{action}")}
+      ${when(paginated || search || filters, "{action}")}
     </div>
   );
 }
-`;
+${when(paginated, EMPTY_ACTION_SOURCE)}`;
 }
 
-function renderSimpleTable(search: boolean) {
+function renderSimpleTable({ search, filters }: Features) {
+  const state = [when(search, "globalFilter: query"), when(filters, "columnFilters")]
+    .filter(Boolean)
+    .join(", ");
   return `  const table = useTable({
     features: dataTableFeatures,
     columns,
     data: data ?? EMPTY_DATA,
     getRowId,
     // Controlled sorting is optional — without it the table sorts on its own.
-    ${search ? "state: { ...(sorting ? { sorting } : {}), globalFilter: query }," : "...(sorting ? { state: { sorting } } : {}),"}
-    ...(onSortingChange ? { onSortingChange } : {}),${when(search, SEARCH_OPTIONS)}
+    ${state ? `state: { ...(sorting ? { sorting } : {}), ${state} },` : "...(sorting ? { state: { sorting } } : {}),"}
+    ...(onSortingChange ? { onSortingChange } : {}),${when(filters, FILTER_OPTIONS)}${when(search, SEARCH_OPTIONS)}
   });`;
 }
 
-function renderPaginatedTable(search: boolean) {
+function renderPaginatedTable({ search, filters }: Features) {
   return `  // Controlled sorting is optional — without it the table sorts on its own.
   const [ownSorting, setOwnSorting] = useState<SortingState>([]);
 
-  // So is the page. Past the end, e.g. from an old link, it shows the last page.
+  // So is the page.
   const [ownPage, setOwnPage] = useState(1);
   const page = pagination?.page ?? ownPage;
-  const lastPage = Math.max(1, Math.ceil((data?.length ?? 0) / PAGE_SIZE));
-  const paginationState: PaginationState = isServer
-    ? { pageIndex: page - 1, pageSize: pagination.pageSize }
-    : { pageIndex: Math.min(page, lastPage) - 1, pageSize: PAGE_SIZE };
+  const pageSize = isServer ? pagination.pageSize : PAGE_SIZE;
+  const paginationState: PaginationState = { pageIndex: page - 1, pageSize };
 
   const changePage = (next: number) => {
     if (pagination) pagination.onPageChange(next);
@@ -396,7 +434,7 @@ function renderPaginatedTable(search: boolean) {
     columns,
     data: data ?? EMPTY_DATA,
     getRowId,
-    state: { sorting: sorting ?? ownSorting, ${when(search, "globalFilter: query, ")}pagination: paginationState },
+    state: { sorting: sorting ?? ownSorting, ${when(search, "globalFilter: query, ")}${when(filters, "columnFilters, ")}pagination: paginationState },
     onSortingChange: (updater) => {
       setOwnSorting(updater);
       // If you handle the change, you pick the page too.
@@ -404,7 +442,7 @@ function renderPaginatedTable(search: boolean) {
       else if (!isServer) changePage(1);
     },
     // With server pages too, rows stay in the order they arrive: your server sorts.
-    manualSorting: isServer && !!onSortingChange,${when(search, `${SEARCH_OPTIONS}\n    manualFiltering: isServer,`)}
+    manualSorting: isServer && !!onSortingChange,${when(filters, FILTER_OPTIONS)}${when(search, SEARCH_OPTIONS)}${when(search || filters, "\n    manualFiltering: isServer,")}
     onPaginationChange: (updater) => {
       const next = typeof updater === "function" ? updater(paginationState) : updater;
       changePage(next.pageIndex + 1);
@@ -413,7 +451,12 @@ function renderPaginatedTable(search: boolean) {
     autoResetPageIndex: !pagination,
     manualPagination: isServer,
     rowCount: pagination?.total,
-  });`;
+  });
+
+  // Past the end, e.g. from an old link, it shows the last page. Only the table knows how many
+  // rows ${search || filters ? "match" : "there are"}, so this can't go into its state above.
+  const pageCount = Math.max(1, table.getPageCount());
+  const currentPage = isServer ? page : Math.min(page, pageCount);`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -424,6 +467,9 @@ const SEARCH_OPTIONS = `
     globalFilterFn: searchFilterFn,
     // TanStack goes by a column's first value, and leaves out true/false and lists.
     getColumnCanGlobalFilter: () => true,`;
+
+const FILTER_OPTIONS = `
+    defaultColumn: DEFAULT_COLUMN,`;
 
 /** Goes before `useTable`, which needs the query. */
 function renderSearchState(paginated: boolean) {
@@ -441,16 +487,47 @@ function renderSearchState(paginated: boolean) {
 `;
 }
 
+/** Goes before `useTable` too. */
+function renderFilterState({ paginated }: Features) {
+  return `${when(
+    paginated,
+    `  // With server pages, filters your API doesn't know about would only cover one page.
+  const canFilter = !isServer || !!onFiltersChange;
+`,
+  )}  // Controlled filters are optional — without them the table filters on its own.
+  const [ownFilters, setOwnFilters] = useState<DataTableFilters>({});
+  const filterValues = filters ?? ownFilters;
+  // By content, as a new object every render would filter again.
+  const filterKey = JSON.stringify(filterValues);
+  const columnFilters = useMemo(
+    () =>
+      Object.entries(JSON.parse(filterKey) as DataTableFilters)
+        .filter(([, value]) => isFilterSet(value))
+        .map(([id, value]) => ({ id, value })),
+    [filterKey],
+  );
+  const filtersRef = useRef<HTMLDivElement>(null);
+
+`;
+}
+
 /** Goes after `rows`. */
-function renderSearchActions(paginated: boolean) {
+function renderMatchActions({ paginated, search, filters }: Features) {
+  const isOn = [when(search, 'query !== ""'), when(filters, "isFiltered")]
+    .filter(Boolean)
+    .join(" || ");
+  const label = 'rows.length ? getMatchLabel(matchCount) : hasNoMatches ? "No matches" : ""';
+
   return `${when(
     paginated,
     `
-  // The rows from before the last key: server pages show them until the new ones arrive.
+  // The rows from before the last ${filters ? "change" : "key"}: server pages show them until the new ones arrive.
   const [staleData, setStaleData] = useState<TData[]>();
   const isStale = isServer && data === staleData;
 `,
-  )}
+  )}${when(
+    search,
+    `
   const changeSearch = (next: string) => {${when(paginated, "\n    setStaleData(data);")}
     setOwnSearch(next);
     ${
@@ -465,59 +542,180 @@ function renderSearchActions(paginated: boolean) {
     // The clicked button is gone now, so keep the keyboard in the box.
     searchRef.current?.focus();
   };
+`,
+  )}${when(
+    filters,
+    `
+  const filterColumns = ${when(paginated, "canFilter ? ")}table
+    .getAllLeafColumns()
+    .filter((column) => column.columnDef.meta?.filter && column.accessorFn)${when(paginated, " : []")};
+  const hasFilters = filterColumns.length > 0;
+  const isFiltered = filterColumns.some((column) => isFilterSet(filterValues[column.id]));
 
+  const changeFilters = (next: DataTableFilters, isTyping: boolean) => {${when(paginated, "\n    setStaleData(data);")}
+    setOwnFilters(next);
+    ${
+      paginated
+        ? `if (onFiltersChange) onFiltersChange(next, isTyping);
+    else changePage(1);`
+        : "onFiltersChange?.(next, isTyping);"
+    }
+  };
+  const clearFilters = () => {
+    changeFilters({}, false);
+    // The clicked button is gone now, so keep the keyboard in the filters.
+    filtersRef.current?.querySelector<HTMLElement>("select, input")?.focus();
+  };
+${when(
+  search,
+  `  const clearAll = () => {
+    if (isFiltered) clearFilters();
+    if (query) clearSearch();
+  };
+`,
+)}`,
+  )}
   const matchCount = ${paginated ? "table.getRowCount()" : "rows.length"};
   const hasNoMatches =
-    query !== "" && ${
+    ${search && filters ? `(${isOn})` : isOn} && ${
       paginated
         ? "matchCount === 0 && (isServer ? !emptyMessage : !!data?.length)"
-        : "!!data?.length"
+        : filters
+          ? "matchCount === 0 && !!data?.length"
+          : "!!data?.length"
     };
-  const searchStatus = rows.length ? getMatchLabel(matchCount) : hasNoMatches ? "No matches" : "";
+  ${
+    filters
+      ? `const matchLabel = ${label};
+  const status = ${search ? "(query || isFiltered)" : "isFiltered"} && !isLoading${when(paginated, " && !isStale")} ? matchLabel : "";`
+      : `const searchStatus = ${label};`
+  }
 `;
 }
 
-function renderSearchUsage({ pagination, searchPlaceholder }: TableAppearance) {
-  const box = `<DataTableSearch
+function renderSearchElement(
+  { searchPlaceholder }: TableAppearance,
+  { paginated, filters }: Features,
+) {
+  return `<DataTableSearch
+          ${when(filters, "isInBar={hasFilters}")}
           value={searchText}
           onChange={changeSearch}
           onClear={clearSearch}
           placeholder={${str(searchPlaceholder)}}
-          status={query && !isLoading${when(pagination, " && !isStale")} ? searchStatus : ""}
+          status={${filters ? "status" : `query && !isLoading${when(paginated, " && !isStale")} ? searchStatus : ""`}}
           inputRef={searchRef}
         />`;
-
-  return `{/* Outside the content, so it stays while the rows are replaced by a message. */}
-      ${pagination ? `{hasSearch && (${box})}` : box}`;
 }
 
-function renderEmptyUsage({ pagination, search }: TableAppearance) {
-  if (!search) return "<DataTableEmpty message={emptyMessage} />";
-  const message = pagination ? 'emptyMessage ?? "No data found"' : "emptyMessage";
+const OUTSIDE_CONTENT =
+  "{/* Outside the content, so it stays while the rows are replaced by a message. */}";
+
+function renderSearchUsage(appearance: TableAppearance, features: Features) {
+  const box = renderSearchElement(appearance, features);
+  return `${OUTSIDE_CONTENT}
+      ${features.paginated ? `{hasSearch && (${box})}` : box}`;
+}
+
+/** With filters, the box is in their bar, or on its own in a table without filtered columns. */
+function renderSearchBox(appearance: TableAppearance, features: Features) {
+  const box = renderSearchElement(appearance, features);
+  return `
+  const searchBox = ${when(features.paginated, "hasSearch && ")}(${box});
+`;
+}
+
+function renderFilterUsage(c: TableClasses, { paginated, search }: Features) {
+  const status = !search ? "status" : paginated ? "hasSearch ? undefined : status" : "";
+
+  return `${OUTSIDE_CONTENT}
+      {hasFilters ${search ? "?" : "&&"} (
+        <div className=${str(c.filterBar)}>
+          ${when(search, "{searchBox}")}
+          <DataTableFilterControls
+            columns={filterColumns}
+            rows={table.getCoreRowModel().flatRows}
+            value={filterValues}
+            onChange={changeFilters}
+            onClear={clearFilters}
+            ${when(search && paginated, "// The search box already reads out the number of matches.")}
+            ${when(status !== "", `status={${status}}`)}
+            groupRef={filtersRef}
+          />
+        </div>
+      )${when(search, " : (searchBox)")}}`;
+}
+
+/** The button in an empty state. */
+const renderActionButton = (onClick: string, label: string) => `<button
+      type="button"
+      onClick={${onClick}}
+      className="rounded text-sm font-medium text-(--dt-text) underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40"
+    >
+      ${label}
+    </button>`;
+
+/** With pages there can be two of these buttons, so they share a component. */
+const EMPTY_ACTION_SOURCE = `
+function EmptyAction({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    ${renderActionButton("onClick", "{children}")}
+  );
+}
+`;
+
+function renderEmptyUsage({ paginated, search, filters }: Features) {
+  const pastEnd = `isPastEnd ? (
+            <DataTableEmpty
+              message={\`There is no page \${page}\`}
+              description={\`The last page is \${pageCount}.\`}
+              action={<EmptyAction onClick={() => changePage(1)}>Go to page 1</EmptyAction>}
+            />
+          )`;
+  const empty = "<DataTableEmpty message={emptyMessage} />";
+  if (!search && !filters) return paginated ? `{${pastEnd} : (${empty})}` : empty;
+  const message = paginated ? 'emptyMessage ?? "No data found"' : "emptyMessage";
+
+  const texts = {
+    message: 'message={`No matches for "${query}"`}',
+    description: 'description="Check the spelling, or try fewer words."',
+    onClear: "clearSearch",
+    label: "Clear search",
+  };
+  if (filters && !search) {
+    texts.message = 'message="No matches"';
+    texts.description = 'description="No rows fit these filters."';
+    texts.onClear = "clearFilters";
+    texts.label = "Clear filters";
+  } else if (filters) {
+    texts.message = 'message={query ? `No matches for "${query}"` : "No matches"}';
+    texts.description = `description={
+                !isFiltered
+                  ? "Check the spelling, or try fewer words."
+                  : query
+                    ? "The filters are on too, so a match can be hidden by them."
+                    : "No rows fit these filters."
+              }`;
+    texts.onClear = "clearAll";
+    texts.label =
+      '{!isFiltered ? "Clear search" : query ? "Clear search and filters" : "Clear filters"}';
+  }
 
   const either = `hasNoMatches ? (
             <DataTableEmpty
-              message={\`No matches for "\${query}"\`}
-              description="Check the spelling, or try fewer words."
-              action={
-                <button
-                  type="button"
-                  onClick={clearSearch}
-                  className="rounded text-sm font-medium text-(--dt-text) underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-(--dt-primary)/40"
-                >
-                  Clear search
-                </button>
-              }
+              ${texts.message}
+              ${texts.description}
+              action={${paginated ? `<EmptyAction onClick={${texts.onClear}}>${texts.label}</EmptyAction>` : renderActionButton(texts.onClear, texts.label)}}
             />
           ) : (
             <DataTableEmpty message={${message}} />
           )`;
   // With pages it sits in a fragment, without them it's a branch of the ternary already.
-  return pagination ? `{${either}}` : either;
+  return paginated ? `{${pastEnd} : ${either}}` : either;
 }
 
 /** Copy of components/data-table/data-table-search.tsx, with this table's classes baked in. */
-function renderSearchSource(c: TableClasses) {
+function renderSearchSource(c: TableClasses, filters: boolean) {
   return `
 /* -------------------------------------------------------------------------- */
 /* Search: leave a column out with enableGlobalFilter: false                  */
@@ -539,10 +737,9 @@ const searchFilterFn = constructFilterFn({
   resolveFilterValue: (query) => String(query).toLowerCase(),
   resolveDataValue: getSearchText,
 });
-
-const getMatchLabel = (count: number) => \`\${count} \${count === 1 ? "match" : "matches"}\`;
-
+${when(!filters, MATCH_LABEL_SOURCE)}
 type DataTableSearchProps = {
+  ${when(filters, "/** Shares a bar with the filters, which has the space and the line around it. */\n  isInBar: boolean;")}
   value: string;
   onChange: (value: string) => void;
   onClear: () => void;
@@ -553,6 +750,7 @@ type DataTableSearchProps = {
 };
 
 function DataTableSearch({
+  ${when(filters, "isInBar,")}
   value,
   onChange,
   onClear,
@@ -571,7 +769,7 @@ function DataTableSearch({
   };
 
   return (
-    <div className=${str(c.search)}>
+    <div className=${filters ? `{isInBar ? ${str(c.searchInBar)} : ${str(c.search)}}` : str(c.search)}>
       <div className=${str(c.searchBox)}>
         <MagnifyingGlassIcon
           size={16}
@@ -608,6 +806,325 @@ function DataTableSearch({
 `;
 }
 
+const MATCH_LABEL_SOURCE = `
+const getMatchLabel = (count: number) => \`\${count} \${count === 1 ? "match" : "matches"}\`;
+`;
+
+/** Copy of components/data-table/data-table-filters.tsx, with this table's classes baked in. */
+function renderFilterSource(c: TableClasses) {
+  return `
+/* -------------------------------------------------------------------------- */
+/* Filters: add one to a column with meta.filter                              */
+/* -------------------------------------------------------------------------- */
+
+/** What a column can be filtered by. */
+export type ColumnFilterKind = "choice" | "number" | "date";
+
+/** One entry in a "choice" filter. An object shows another text than the value in the data. */
+export type ColumnFilterOption = string | { value: string; label: string };
+
+/** Both ends count. An end that is missing or empty means no limit on that side. */
+export type DataTableFilterRange = { from?: string; to?: string };
+
+/**
+ * What is filtered by, per column id, e.g. \`{ status: "paid", amount: { from: "100" } }\`.
+ * A text for a choice and a range for numbers and dates (\`"2026-10-14"\`).
+ */
+export type DataTableFilters = Record<string, string | DataTableFilterRange>;
+
+const isFilterSet = (filter: DataTableFilters[string] | undefined) =>
+  typeof filter === "string" ? filter !== "" : !!(filter?.from || filter?.to);
+
+/** The choices a value stands for: every item of a list, and nothing for objects. */
+function getChoices(value: unknown): string[] {
+  if (value === null || value === undefined || value === "") return [];
+  if (Array.isArray(value)) return value.flatMap(getChoices);
+  return typeof value === "object" ? [] : [String(value)];
+}
+
+/** Every choice in a column's values, in order. */
+const getFilterChoices = (values: unknown[]): string[] =>
+  // A fixed language, so a server and a browser agree on the order.
+  [...new Set(values.flatMap(getChoices))].sort((a, b) =>
+    a.localeCompare(b, "en", { numeric: true }),
+  );
+
+/** Numbers can arrive as text. Anything else is no number, also "" and \`null\`. */
+function toNumber(value: unknown): number {
+  if (typeof value === "number") return value;
+  return typeof value === "string" && value.trim() ? Number(value) : NaN;
+}
+
+const ISO_DAY = /^\\d{4}-\\d{2}-\\d{2}/;
+
+/** The day of a date as "2026-10-14", or "" without one. Days in this form compare as text. */
+function toDay(value: unknown): string {
+  // The day as it is written, so the time zone can't move it to the one before or after.
+  if (typeof value === "string" && ISO_DAY.test(value)) return value.slice(0, 10);
+  if (!(value instanceof Date) && typeof value !== "number" && typeof value !== "string") return "";
+
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return "";
+  // Milliseconds have no written day. UTC, so it's the same one for everybody.
+  if (typeof value !== "string") return date.toISOString().slice(0, 10);
+
+  const pad = (part: number, length = 2) => String(part).padStart(length, "0");
+  return \`\${pad(date.getFullYear(), 4)}-\${pad(date.getMonth() + 1)}-\${pad(date.getDate())}\`;
+}
+
+function isInRange(
+  kind: Exclude<ColumnFilterKind, "choice">,
+  value: unknown,
+  { from, to }: DataTableFilterRange,
+): boolean {
+  if (kind === "date") {
+    const first = toDay(from);
+    const last = toDay(to);
+    if (!first && !last) return true;
+    const day = toDay(value);
+    return day !== "" && (!first || day >= first) && (!last || day <= last);
+  }
+
+  const min = toNumber(from);
+  const max = toNumber(to);
+  if (Number.isNaN(min) && Number.isNaN(max)) return true;
+  const number = toNumber(value);
+  // Comparing with NaN is always false, so a missing limit has to be checked for.
+  return !Number.isNaN(number) && !(number < min) && !(number > max);
+}
+
+/** Filters a column by the kind in its \`meta.filter\`. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- works for the rows of any table
+const columnFilterFn = constructFilterFn<DataTableFeatures, any>({
+  filter: (value: unknown, filter: DataTableFilters[string], row, columnId) => {
+    const kind = row.table.getColumn(columnId)?.columnDef.meta?.filter;
+    if (!kind) return true;
+    // A filter of another kind, e.g. from an old link, is no filter.
+    if (kind === "choice") return typeof filter !== "string" || getChoices(value).includes(filter);
+    return typeof filter === "string" || isInRange(kind, value, filter);
+  },
+});
+
+/** For columns without a \`filterFn\` of their own. */
+const DEFAULT_COLUMN = { filterFn: columnFilterFn };
+
+type FilterColumn<TData extends RowData> = Column<DataTableFeatures, TData, unknown>;
+
+type DataTableFiltersProps<TData extends RowData> = {
+  columns: FilterColumn<TData>[];
+  /** All rows, to find the choices in. */
+  rows: Row<DataTableFeatures, TData>[];
+  value: DataTableFilters;
+  /** \`isTyping\` is true for a key in a number field, where more keys may follow. */
+  onChange: (value: DataTableFilters, isTyping: boolean) => void;
+  onClear: () => void;
+  /** Read out by screen readers after a change. Leave it out if something else does that. */
+  status?: string;
+  groupRef: RefObject<HTMLDivElement | null>;
+};
+
+function DataTableFilterControls<TData extends RowData>({
+  columns,
+  rows,
+  value,
+  onChange,
+  onClear,
+  status,
+  groupRef,
+}: DataTableFiltersProps<TData>) {
+  // Changes show at once. Redrawing the rows may take longer, and a new key interrupts it.
+  const [typed, setTyped] = useState(value);
+  const [isPending, startTransition] = useTransition();
+  const shown = isPending ? typed : value;
+
+  const change = (id: string, filter: DataTableFilters[string], isTyping = false) => {
+    const next = { ...shown, [id]: filter };
+    if (!isFilterSet(filter)) delete next[id];
+    setTyped(next);
+    startTransition(() => onChange(next, isTyping));
+  };
+
+  return (
+    <div ref={groupRef} role="group" aria-label="Filters" className=${str(c.filters)}>
+      {columns.map((column) => {
+        const { header, meta } = column.columnDef;
+        const props = {
+                  label: typeof header === "string" && header ? header : column.id,
+        };
+        const filter = shown[column.id];
+
+        if (meta?.filter === "choice") {
+          return (
+            <ChoiceFilter
+              key={column.id}
+              {...props}
+              column={column}
+              rows={rows}
+              value={typeof filter === "string" ? filter : ""}
+              onChange={(next) => change(column.id, next)}
+            />
+          );
+        }
+        return (
+          <RangeFilter
+            key={column.id}
+            {...props}
+            type={meta?.filter === "date" ? "date" : "number"}
+            value={typeof filter === "object" ? filter : {}}
+            onChange={(next) => change(column.id, next, meta?.filter === "number")}
+          />
+        );
+      })}
+
+      {columns.some((column) => isFilterSet(shown[column.id])) && (
+        <button type="button" onClick={onClear} className=${str(c.filterClear)}>
+          Clear filters
+        </button>
+      )}
+      {status !== undefined && (
+        <p role="status" className="sr-only">
+          {status}
+        </p>
+      )}
+    </div>
+  );
+}
+
+type ChoiceFilterProps<TData extends RowData> = {
+  label: string;
+  column: FilterColumn<TData>;
+  rows: Row<DataTableFeatures, TData>[];
+  value: string;
+  onChange: (value: string) => void;
+};
+
+function ChoiceFilter<TData extends RowData>({
+  label,
+  column,
+  rows,
+  value,
+  onChange,
+}: ChoiceFilterProps<TData>) {
+  const id = useId();
+  const given = column.columnDef.meta?.filterOptions;
+
+  const options = useMemo(() => {
+    if (given) {
+      return given.map((option) =>
+        typeof option === "string" ? { value: option, label: option } : option,
+      );
+    }
+    const choices = getFilterChoices(rows.map((row) => row.getValue(column.id)));
+    return choices.map((choice) => ({ value: choice, label: choice }));
+  }, [given, rows, column.id]);
+
+  // It can be missing, e.g. while the rows are still loading.
+  const isMissing = value !== "" && !options.some((option) => option.value === value);
+
+  return (
+    <div className=${str(c.filter)}>
+      <label htmlFor={id} className=${str(c.filterLabel)}>
+        {label}
+      </label>
+      <div className="relative">
+        <select
+          id={id}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className=${str(c.filterSelect)}
+        >
+          <option value="">All</option>
+          {isMissing && <option value={value}>{value}</option>}
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <CaretDownIcon size={14} weight="bold" className=${str(c.filterCaret)} />
+      </div>
+    </div>
+  );
+}
+
+type RangeFilterProps = {
+  label: string;
+  type: "number" | "date";
+  value: DataTableFilterRange;
+  onChange: (value: DataTableFilterRange) => void;
+};
+
+function RangeFilter({ label, type, value, onChange }: RangeFilterProps) {
+  const labelId = useId();
+  const inputProps = {
+    type,
+    className: type === "date" ? ${str(c.filterDate)} : ${str(c.filterNumber)},
+  };
+
+  return (
+    <div role="group" aria-labelledby={labelId} className=${str(c.filter)}>
+      <span id={labelId} className=${str(c.filterLabel)}>
+        {label}
+      </span>
+      <div className=${str(c.filterRange)}>
+        <RangeInput
+          {...inputProps}
+          label={\`\${label}, from\`}
+          placeholder="From"
+          value={value.from ?? ""}
+          onChange={(from) => onChange({ ...value, from })}
+        />
+        <span aria-hidden>–</span>
+        <RangeInput
+          {...inputProps}
+          label={\`\${label}, to\`}
+          placeholder="To"
+          value={value.to ?? ""}
+          onChange={(to) => onChange({ ...value, to })}
+        />
+      </div>
+    </div>
+  );
+}
+
+type RangeInputProps = {
+  type: "number" | "date";
+  className: string;
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+};
+
+function RangeInput({ type, className, label, placeholder, value, onChange }: RangeInputProps) {
+  // While someone types 2026, a date field reports the years 0002, 0020 and 0202 first.
+  const [unfinished, setUnfinished] = useState<string | null>(null);
+
+  const change = (next: string) => {
+    const isUnfinished = type === "date" && next !== "" && !/^[1-9]\\d{3}-/.test(next);
+    setUnfinished(isUnfinished ? next : null);
+    if (!isUnfinished) onChange(next);
+  };
+
+  return (
+    <input
+      type={type}
+      // Without it, decimals count as a mistake.
+      step={type === "number" ? "any" : undefined}
+      // Without it, a year can have six digits.
+      max={type === "date" ? "9999-12-31" : undefined}
+      value={unfinished ?? value}
+      onChange={(event) => change(event.target.value)}
+      onBlur={() => setUnfinished(null)}
+      placeholder={placeholder}
+      aria-label={label}
+      className={className}
+    />
+  );
+}
+${MATCH_LABEL_SOURCE}`;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Footer                                                                     */
 /* -------------------------------------------------------------------------- */
@@ -623,9 +1140,9 @@ const FOOTER_PROP_TYPES: Record<FooterProp, string> = {
 };
 
 const FOOTER_PROP_VALUES: Record<FooterProp, string> = {
-  page: "paginationState.pageIndex + 1",
-  pageCount: "table.getPageCount()",
-  pageSize: "paginationState.pageSize",
+  page: "currentPage",
+  pageCount: "pageCount",
+  pageSize: "pageSize",
   total: "table.getRowCount()",
   onPageChange: "(page) => table.setPageIndex(page - 1)",
 };

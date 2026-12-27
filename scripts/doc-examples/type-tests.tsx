@@ -1,5 +1,6 @@
 // Added to a generated example by scripts/check-export.mts. These lines stand in for its code.
 import { createDataTableColumnHelper } from "@/components/data-table";
+import { Badges, formatDate, formatNumber } from "@/features/playground/lib/cell-formats";
 
 type Row = {
   id: number;
@@ -13,6 +14,8 @@ type Row = {
 };
 type ApiResponse = { result: { "data.items": Row[]; total: number } };
 const col = createDataTableColumnHelper<Row>();
+const USD_FORMAT = new Intl.NumberFormat();
+const DATE_FORMAT = new Intl.DateTimeFormat();
 
 /* Tests */
 
@@ -52,3 +55,18 @@ export const firstNote: Row["note"] = "The first real note fits";
 
 // @ts-expect-error -- not a list
 export const wrongResponse: ApiResponse = { result: { "data.items": {}, total: 1 } };
+
+/* Format tests */
+
+export const formattedColumns = [
+  // A number, text and nothing at all.
+  col.accessor("amount", { cell: (info) => formatNumber(info.getValue(), USD_FORMAT) }),
+  col.accessor("tags", { cell: (info) => <Badges value={info.getValue()} otherColor="#64748b" /> }),
+  col.accessor("id", { cell: (info) => formatDate(info.getValue(), DATE_FORMAT) }),
+  // @ts-expect-error -- a date format for a number
+  col.accessor("amount", { cell: (info) => formatNumber(info.getValue(), DATE_FORMAT) }),
+  // @ts-expect-error -- no color for the other values
+  col.accessor("tags", { cell: (info) => <Badges value={info.getValue()} /> }),
+  // @ts-expect-error -- a misspelled key, also with a format
+  col.accessor("amuont", { cell: (info) => formatNumber(info.getValue(), USD_FORMAT) }),
+];

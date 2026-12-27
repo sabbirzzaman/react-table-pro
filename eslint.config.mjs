@@ -15,6 +15,11 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    // Exported code has to pass a new Next.js app's own rules, without our exceptions.
+    files: ["src/__export_check__/**"],
+    rules: { "@typescript-eslint/no-unused-vars": "error" },
+  },
   // Must stay last: turns off stylistic rules that conflict with Prettier.
   prettier,
   globalIgnores([

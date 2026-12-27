@@ -30,5 +30,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "src/__export_check__"]
+  "exclude": ["node_modules", "src/__export_check__", "scripts/doc-examples/shared-columns.tsx"]
 }

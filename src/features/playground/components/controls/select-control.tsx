@@ -25,6 +25,7 @@ type SelectControlProps = {
   onChange: (value: string) => void;
   options: SelectOption[];
   placeholder?: string;
+  description?: ReactNode;
 };
 
 export function SelectControl({
@@ -33,6 +34,7 @@ export function SelectControl({
   onChange,
   options,
   placeholder,
+  description,
 }: SelectControlProps) {
   const id = useId();
 
@@ -40,7 +42,11 @@ export function SelectControl({
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} className="w-full">
+        <SelectTrigger
+          id={id}
+          className="w-full"
+          aria-describedby={description ? `${id}-description` : undefined}
+        >
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent position="popper" className="max-h-72">
@@ -56,6 +62,11 @@ export function SelectControl({
           ))}
         </SelectContent>
       </Select>
+      {description && (
+        <p id={`${id}-description`} className="text-xs text-muted-foreground">
+          {description}
+        </p>
+      )}
     </div>
   );
 }

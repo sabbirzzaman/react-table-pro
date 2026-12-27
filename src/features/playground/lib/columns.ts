@@ -2,9 +2,15 @@ import type { CSSProperties } from "react";
 
 import { DEFAULT_PIN_WIDTH, type DataTableColumnDef } from "@/components/data-table";
 
-import { DEFAULT_FONT_SIZE, DEFAULT_FONT_WEIGHT, getFontOption } from "../config";
+import {
+  DEFAULT_BADGE_COLOR,
+  DEFAULT_FONT_SIZE,
+  DEFAULT_FONT_WEIGHT,
+  getFontOption,
+} from "../config";
 import type { ColumnAlign, ColumnConfig, Row } from "../types";
-import { formatCellValue, humanize } from "./format-value";
+import { getCellRenderer } from "./cell-formats";
+import { humanize } from "./format-value";
 import { getByPath, getLeafPaths, getSampleValue } from "./object-paths";
 
 /** How many columns to create automatically when new data is loaded. */
@@ -25,6 +31,13 @@ const nextColumnId = () => `col-${Math.random().toString(36).slice(2, 10)}`;
 export const COLUMN_DEFAULTS: Omit<ColumnConfig, "id" | "header" | "accessorKey"> = {
   align: "left",
   sortable: true,
+  filter: "none",
+  format: "text",
+  decimals: null,
+  currency: "USD",
+  dateStyle: "short",
+  badgeColors: {},
+  badgeColor: DEFAULT_BADGE_COLOR,
   fontFamily: "default",
   fontSize: DEFAULT_FONT_SIZE,
   fontWeight: DEFAULT_FONT_WEIGHT,
@@ -67,7 +80,8 @@ export function areColumnsEdited(columns: ColumnConfig[], rows: Row[]): boolean 
   return columns.some((column, index) => {
     const initial = getInitialSettings(keys[index], rows);
     return (Object.keys(initial) as (keyof typeof initial)[]).some(
-      (key) => column[key] !== initial[key],
+      // As text, because badge colors are an object.
+      (key) => JSON.stringify(column[key]) !== JSON.stringify(initial[key]),
     );
   });
 }
@@ -81,18 +95,26 @@ export function getCellStyle(column: ColumnConfig): CSSProperties {
   };
 }
 
+/** TanStack remembers values by column id, so another data key needs another id. */
+export const getPreviewColumnId = ({ id, accessorKey }: ColumnConfig) => `${id}:${accessorKey}`;
+
 /** Builder config → TanStack column defs for the live preview. */
 export function toPreviewColumns(columns: ColumnConfig[]): DataTableColumnDef<Row>[] {
-  return columns.map((column) => ({
-    id: column.id,
-    accessorFn: (row) => getByPath(row, column.accessorKey),
-    header: column.header,
-    cell: (info) => formatCellValue(info.getValue()),
-    enableSorting: column.sortable,
-    meta: {
-      className: ALIGN_CLASSES[column.align],
-      cellStyle: getCellStyle(column),
-      ...(column.pin !== "none" && { pin: column.pin, width: column.width }),
-    },
-  }));
+  return columns.map((column) => {
+    const renderCell = getCellRenderer(column);
+
+    return {
+      id: getPreviewColumnId(column),
+      accessorFn: (row) => getByPath(row, column.accessorKey),
+      header: column.header,
+      cell: (info) => renderCell(info.getValue()),
+      enableSorting: column.sortable,
+      meta: {
+        className: ALIGN_CLASSES[column.align],
+        cellStyle: getCellStyle(column),
+        ...(column.filter !== "none" && { filter: column.filter }),
+        ...(column.pin !== "none" && { pin: column.pin, width: column.width }),
+      },
+    };
+  });
 }

@@ -17,18 +17,27 @@ import {
   PIN_OPTIONS,
   PIN_WIDTH_RANGE,
 } from "../../config";
+import { getFilterFit } from "../../lib/column-filters";
 import { getColumnTitle } from "../../lib/columns";
+import { getFormatReset } from "../../lib/format-fit";
 import { humanize, previewValue } from "../../lib/format-value";
 import { getSampleValue } from "../../lib/object-paths";
 import { useColumnsStore } from "../../store/use-columns-store";
 import { useDataStore } from "../../store/use-data-store";
-import { openSettings } from "../../store/use-panel-store";
+import {
+  type ColumnTab,
+  openColumnTab,
+  openSettings,
+  usePanelStore,
+} from "../../store/use-panel-store";
 import type { ColumnAlign, ColumnConfig, FontId } from "../../types";
 import { ColorControl } from "../controls/color-control";
 import { SelectControl } from "../controls/select-control";
 import { SliderControl } from "../controls/slider-control";
 import { SegmentedControl } from "../controls/segmented-control";
 import { SwitchControl } from "../controls/switch-control";
+import { FilterField } from "./filter-field";
+import { FormatFields } from "./format-fields";
 
 const ALIGN_OPTIONS = [
   { value: "left", label: "Left", icon: TextAlignLeftIcon },
@@ -38,9 +47,9 @@ const ALIGN_OPTIONS = [
 
 const TEXT_COLOR_PRESETS = ["#0a0a0a", "#525252", "#a3a3a3", ...PRIMARY_PRESETS.slice(0, 5)];
 
-const SECTIONS = [
+const SECTIONS: { value: ColumnTab; label: string }[] = [
   { value: "content", label: "Content" },
-  { value: "text", label: "Text" },
+  { value: "cell", label: "Cell" },
   { value: "pinning", label: "Pinning" },
 ];
 
@@ -53,6 +62,7 @@ export function ColumnEditor({ column }: { column: ColumnConfig }) {
   const rows = useDataStore((state) => state.rows);
   const keys = useDataStore((state) => state.keys);
   const updateColumn = useColumnsStore((state) => state.updateColumn);
+  const tab = usePanelStore((state) => state.columnTab);
   const headerId = useId();
 
   const update = (patch: Partial<ColumnConfig>) => updateColumn(column.id, patch);
@@ -63,7 +73,11 @@ export function ColumnEditor({ column }: { column: ColumnConfig }) {
   );
 
   return (
-    <Tabs defaultValue="content" className="gap-0 border-t-2 p-2">
+    <Tabs
+      value={tab}
+      onValueChange={(next) => openColumnTab(next as ColumnTab)}
+      className="gap-0 border-t-2 p-2"
+    >
       <TabsList aria-label={`${getColumnTitle(column)} settings`} className="w-full">
         {SECTIONS.map(({ value, label }) => (
           <TabsTrigger key={value} value={value} className="h-8 text-xs">
@@ -93,6 +107,12 @@ export function ColumnEditor({ column }: { column: ColumnConfig }) {
               ...(column.header === humanize(column.accessorKey) && {
                 header: humanize(accessorKey),
               }),
+              // A date range is no use for a name.
+              ...(column.filter !== "none" &&
+                !getFilterFit(rows, accessorKey).kinds.includes(column.filter) && {
+                  filter: "none",
+                }),
+              ...getFormatReset(column, rows, accessorKey),
             })
           }
         />
@@ -123,9 +143,13 @@ export function ColumnEditor({ column }: { column: ColumnConfig }) {
           checked={column.sortable}
           onChange={(sortable) => update({ sortable })}
         />
+
+        <FilterField column={column} onChange={(filter) => update({ filter })} />
       </TabsContent>
 
-      <TabsContent value="text" className="space-y-4 pt-4 pb-1">
+      <TabsContent value="cell" className="space-y-4 pt-4 pb-1">
+        <FormatFields column={column} onChange={update} />
+
         <SelectControl
           label="Font"
           value={column.fontFamily}
@@ -156,13 +180,16 @@ export function ColumnEditor({ column }: { column: ColumnConfig }) {
           }))}
         />
 
-        <ColorControl
-          label="Text color"
-          value={column.textColor}
-          onChange={(textColor) => update({ textColor })}
-          presets={TEXT_COLOR_PRESETS}
-          clearable
-        />
+        {/* Badges have colors of their own. */}
+        {column.format !== "badge" && (
+          <ColorControl
+            label="Text color"
+            value={column.textColor}
+            onChange={(textColor) => update({ textColor })}
+            presets={TEXT_COLOR_PRESETS}
+            clearable
+          />
+        )}
       </TabsContent>
 
       <TabsContent value="pinning" className="space-y-4 pt-4 pb-1">

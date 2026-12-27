@@ -1,19 +1,22 @@
 "use client";
 
 import { DesktopIcon, DeviceMobileIcon, DeviceTabletIcon } from "@phosphor-icons/react";
+import type { SortingState } from "@tanstack/react-table";
 import { type KeyboardEvent, type MouseEvent, useMemo, useState } from "react";
 
-import { DataTable } from "@/components/data-table";
+import { type DataTableFilters, DataTable } from "@/components/data-table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 
 import { PREVIEW_ROW_LIMIT, PREVIEW_WIDTHS } from "../config";
+import { keepValidFilters, keepValidSorting } from "../lib/column-filters";
 import { toPreviewColumns } from "../lib/columns";
 import { getPreviewTarget } from "../lib/preview-target";
 import { useAppearanceStore } from "../store/use-appearance-store";
 import { useColumnsStore } from "../store/use-columns-store";
 import { useDataStore } from "../store/use-data-store";
 import { openColumnSettings, openSettings } from "../store/use-panel-store";
+import type { ColumnConfig } from "../types";
 import { PreviewHighlight } from "./preview-highlight";
 import { PreviewSheet } from "./preview-sheet";
 
@@ -43,11 +46,26 @@ const WIDTH_ICONS: Record<PreviewWidth, typeof DesktopIcon> = {
 
 const NO_ROWS: never[] = [];
 
+/** What is sorted and filtered in the preview. A column with other data starts over. */
+function usePreviewView(columns: ColumnConfig[]) {
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [filters, setFilters] = useState<DataTableFilters>({});
+  const [lastColumns, setLastColumns] = useState(columns);
+
+  if (columns !== lastColumns) {
+    setLastColumns(columns);
+    setSorting(keepValidSorting(sorting, columns));
+    setFilters(keepValidFilters(filters, lastColumns, columns));
+  }
+  return { sorting, onSortingChange: setSorting, filters, onFiltersChange: setFilters };
+}
+
 export function PreviewPanel() {
   const appearance = useAppearanceStore((state) => state.appearance);
   const columnConfigs = useColumnsStore((state) => state.columns);
   const rows = useDataStore((state) => state.rows);
   const isFetching = useDataStore((state) => state.apiStatus.state === "loading");
+  const view = usePreviewView(columnConfigs);
   const [previewState, setPreviewState] = useState<PreviewState>("rows");
   const [previewWidth, setPreviewWidth] = useState<PreviewWidth>("full");
   const [clickMode, setClickMode] = useState<ClickMode>("edit");
@@ -68,8 +86,9 @@ export function PreviewPanel() {
   const hasRows = !isLoading && data.length > 0;
   const isEditing = clickMode === "edit" && hasRows;
   const modeHint = CLICK_MODES.find((mode) => mode.value === clickMode)?.hint;
+  const hasFilters = columnConfigs.some((column) => column.filter !== "none");
   const clickHint =
-    appearance.search && clickMode === "try" ? `${modeHint}, or type in the search box` : modeHint;
+    clickMode === "try" ? getTryHint(modeHint, appearance.search, hasFilters) : modeHint;
 
   const handleEditClick = (event: MouseEvent) => {
     const target = getPreviewTarget(event.target as Element, columnConfigs);
@@ -81,8 +100,9 @@ export function PreviewPanel() {
 
     // Enter and Space arrive as clicks without a click count.
     const options = { focus: event.detail === 0 };
-    if ("columnId" in target) openColumnSettings(target.columnId, options);
-    else openSettings(target.sectionId, options);
+    if ("columnId" in target) {
+      openColumnSettings(target.columnId, { ...options, setting: target.setting });
+    } else openSettings(target.sectionId, options);
 
     // On smaller screens the controls now cover the lower half, maybe also what was clicked.
     requestAnimationFrame(() =>
@@ -90,13 +110,15 @@ export function PreviewPanel() {
     );
   };
 
-  // The search box is the one part that isn't a button: a press puts the cursor in it, and
-  // Enter doesn't click it.
-  const handleEditPress = (event: MouseEvent) => {
-    if (event.target instanceof HTMLInputElement) event.preventDefault();
-  };
+  // Fields aren't buttons, so the keys that click a button have to be handled here.
   const handleEditKey = (event: KeyboardEvent) => {
-    if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.target.click();
+    const { target, key } = event;
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return;
+    // Space is a letter in the search box. In the others it opens a list or a calendar.
+    if (key === "Enter" || (key === " " && target.type !== "search")) {
+      event.preventDefault();
+      target.click();
+    }
   };
 
   return (
@@ -182,9 +204,13 @@ export function PreviewPanel() {
         {/* table-scope: keeps the builder's own theme out of the user's table. */}
         <PreviewHighlight enabled={isEditing} columns={columnConfigs}>
           <div
-            className={cn("table-scope", isEditing && "**:cursor-pointer")}
+            // A press opens a dropdown or puts the cursor in a field, before there is a click. So
+            // the pointer goes through them, to the part they are in.
+            className={cn(
+              "table-scope",
+              isEditing && "**:cursor-pointer [&_:is(input,select)]:pointer-events-none",
+            )}
             onClickCapture={isEditing ? handleEditClick : undefined}
-            onMouseDownCapture={isEditing ? handleEditPress : undefined}
             onKeyDownCapture={isEditing ? handleEditKey : undefined}
           >
             <DataTable
@@ -192,10 +218,18 @@ export function PreviewPanel() {
               columns={columns}
               isLoading={isLoading}
               appearance={appearance}
+              {...view}
             />
           </div>
         </PreviewHighlight>
       </PreviewSheet>
     </div>
   );
+}
+
+/** "Click a column title to sort, type in the search box or use the filters" */
+function getTryHint(hint: string | undefined, hasSearch: boolean, hasFilters: boolean) {
+  if (hasSearch && hasFilters) return `${hint}, type in the search box or use the filters`;
+  if (hasSearch) return `${hint}, or type in the search box`;
+  return hasFilters ? `${hint}, or use the filters` : hint;
 }

@@ -1,3 +1,5 @@
+import type { ColumnFilterKind } from "@/components/data-table";
+
 /** A row of user data — any JSON object. */
 export type Row = Record<string, unknown>;
 
@@ -15,6 +17,9 @@ export type FontId =
   | "lora"
   | "jetbrains-mono";
 
+/** How a column shows its values. Sorting, search and filters use the values themselves. */
+export type CellFormat = "text" | "number" | "currency" | "date" | "badge" | "link" | "boolean";
+
 /** One column as configured in the builder. Converted to TanStack defs for preview and export. */
 export type ColumnConfig = {
   id: string;
@@ -23,6 +28,19 @@ export type ColumnConfig = {
   accessorKey: string;
   align: ColumnAlign;
   sortable: boolean;
+  /** The filter above the header, if any. */
+  filter: "none" | ColumnFilterKind;
+  format: CellFormat;
+  /** For numbers and currencies. `null` leaves it to the value, or to what the currency uses. */
+  decimals: number | null;
+  /** A code such as "USD". */
+  currency: string;
+  /** "time" is a short date with the time. */
+  dateStyle: "short" | "long" | "time";
+  /** Hex colors by value, for badges. */
+  badgeColors: Record<string, string>;
+  /** Hex color of the badges for all other values. */
+  badgeColor: string;
   fontFamily: FontId;
   fontSize: number;
   fontWeight: number;

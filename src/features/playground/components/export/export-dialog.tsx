@@ -31,7 +31,7 @@ import {
 import { useAppearanceStore } from "../../store/use-appearance-store";
 import { useColumnsStore } from "../../store/use-columns-store";
 import { useDataStore } from "../../store/use-data-store";
-import { setUrlState, useExportStore } from "../../store/use-export-store";
+import { setExportChoices, useExportStore } from "../../store/use-export-store";
 import { SwitchControl } from "../controls/switch-control";
 import { CodeBlock } from "./code-block";
 import { CopyButton } from "./copy-button";
@@ -50,13 +50,15 @@ type PackageManager = keyof typeof INSTALL_COMMANDS;
 type Generated =
   | { state: "loading" }
   | { state: "error" }
-  | { state: "ready"; files: ExportFile[]; urlState: boolean };
+  | { state: "ready"; files: ExportFile[]; urlState: boolean; columnsFile: boolean };
+
+const STEP_COUNTS = ["Three", "Four", "Five"];
 
 export function ExportDialog() {
   // Kept here so the choices are still there when the dialog opens again.
   const [language, setLanguage] = useState<ExportLanguage>("tsx");
   const [packageManager, setPackageManager] = useState<PackageManager>("pnpm");
-  const urlState = useExportStore((state) => state.urlState);
+  const { urlState, columnsFile } = useExportStore();
   useWarmUp();
 
   return (
@@ -74,7 +76,8 @@ export function ExportDialog() {
           <div className="space-y-1">
             <DialogTitle className="text-xl leading-tight type-display">Export code</DialogTitle>
             <DialogDescription>
-              {urlState ? "Four" : "Three"} steps to put this table in your project.
+              {STEP_COUNTS[Number(urlState) + Number(columnsFile)]} steps to put this table in your
+              project.
             </DialogDescription>
           </div>
           <Choice
@@ -109,11 +112,20 @@ type ExportStepsProps = {
 function ExportSteps({ language, packageManager, onPackageManagerChange }: ExportStepsProps) {
   const [generated, retry] = useGeneratedFiles(language);
   const [chosenFile, setShownFile] = useState<ExportFile["id"]>("table");
-  const [done, setDone] = useState({ install: "", table: false, urlState: false, example: false });
+  const [done, setDone] = useState({
+    install: "",
+    table: false,
+    urlState: false,
+    columns: false,
+    example: false,
+  });
 
-  const urlState = useExportStore((state) => state.urlState);
+  const { urlState, columnsFile } = useExportStore();
   const hasPages = useAppearanceStore((state) => state.appearance.pagination);
   const hasSearch = useAppearanceStore((state) => state.appearance.search);
+  const hasFilters = useColumnsStore((state) =>
+    state.columns.some((column) => column.filter !== "none"),
+  );
   const isPaged = hasPagedExample(
     useAppearanceStore((state) => state.appearance),
     useDataStore((state) => state.source),
@@ -121,7 +133,9 @@ function ExportSteps({ language, packageManager, onPackageManagerChange }: Expor
 
   const files = generated.state === "ready" ? generated.files : [];
   const getFile = (id: ExportFile["id"]) => files.find((file) => file.id === id);
-  const shownFile = chosenFile === "urlState" && !urlState ? "example" : chosenFile;
+  const isOff =
+    (chosenFile === "urlState" && !urlState) || (chosenFile === "columns" && !columnsFile);
+  const shownFile = isOff ? "example" : chosenFile;
   const shown = getFile(shownFile);
   const hookName = `use-table-url-state.${language === "tsx" ? "ts" : "js"}`;
   const command = INSTALL_COMMANDS[packageManager];
@@ -129,15 +143,24 @@ function ExportSteps({ language, packageManager, onPackageManagerChange }: Expor
   return (
     <div className="min-h-0 flex-1 max-md:overflow-y-auto md:grid md:grid-cols-[21rem_minmax(0,1fr)] lg:grid-cols-[24rem_minmax(0,1fr)]">
       <div className="max-md:border-b-2 md:min-h-0 md:overflow-y-auto md:border-r-2">
-        <div className="border-b-2 px-5 py-4">
+        <div className="space-y-4 border-b-2 px-5 py-4">
           <SwitchControl
-            label={`Keep ${listParts(hasPages, hasSearch)} in the link`}
+            label={`Keep ${listParts({ hasPages, hasSearch, hasFilters })} in the link`}
             description="A refresh or a shared link then opens the same view. Adds one file."
             checked={urlState}
             onChange={(checked) => {
-              setUrlState(checked);
+              setExportChoices({ urlState: checked });
               // This file is a different one now.
               setDone((steps) => ({ ...steps, urlState: false, example: false }));
+            }}
+          />
+          <SwitchControl
+            label="Put the columns in their own file"
+            description="Then more than one table can use them. Adds one file."
+            checked={columnsFile}
+            onChange={(checked) => {
+              setExportChoices({ columnsFile: checked });
+              setDone((steps) => ({ ...steps, columns: false, example: false }));
             }}
           />
         </div>
@@ -204,21 +227,53 @@ function ExportSteps({ language, packageManager, onPackageManagerChange }: Expor
             </Step>
           )}
 
-          <Step number={urlState ? 4 : 3} title="Add the example" isDone={done.example}>
+          {columnsFile && (
+            <Step number={urlState ? 4 : 3} title="Add the columns" isDone={done.columns}>
+              <p>
+                Save it as <Code>components/columns.{language}</Code>
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {language === "tsx" ? "The type of a row and your columns" : "Your columns"}, for
+                every table with the same rows. If you rename the file, change the import in the
+                example too.
+              </p>
+              <FileActions
+                file={getFile("columns")}
+                onDone={() => {
+                  setDone((steps) => ({ ...steps, columns: true }));
+                  setShownFile("columns");
+                }}
+              />
+            </Step>
+          )}
+
+          <Step
+            number={3 + Number(urlState) + Number(columnsFile)}
+            title="Add the example"
+            isDone={done.example}
+          >
             <p>
               Save it as <Code>components/example-table.{language}</Code>
             </p>
             <p className="text-xs text-muted-foreground">
-              Your columns and data. Import <Code>ExampleTable</Code> from this file and put{" "}
-              <Code>{"<ExampleTable />"}</Code> on any page.
+              {columnsFile ? "Your data, with the columns" : "Your columns and data"}. Import{" "}
+              <Code>ExampleTable</Code> from this file and put <Code>{"<ExampleTable />"}</Code> on
+              any page.
             </p>
             {isPaged && (
               <p className="text-xs">
                 <strong className="font-semibold">
                   Check the names in <Code>buildUrl</Code>.
                 </strong>{" "}
-                Every API has its own for the page, the page size
-                {hasSearch ? ", the sort and the search" : " and the sort"}.
+                Every API has its own for{" "}
+                {joinParts([
+                  "the page",
+                  "the page size",
+                  "the sort",
+                  hasSearch && "the search",
+                  hasFilters && "the filters",
+                ])}
+                .
               </p>
             )}
             <FileActions
@@ -237,7 +292,8 @@ function ExportSteps({ language, packageManager, onPackageManagerChange }: Expor
           <GenerateError onRetry={retry} />
         ) : (
           <>
-            <div className="border-b-2 px-5 py-3">
+            {/* Four names are too wide for a phone, so this row scrolls by itself. */}
+            <div className="overflow-x-auto border-b-2 px-5 py-3">
               <Choice
                 label="File to show"
                 value={shownFile}
@@ -245,6 +301,7 @@ function ExportSteps({ language, packageManager, onPackageManagerChange }: Expor
                 options={[
                   ["table", `data-table.${language}`],
                   ...(urlState ? [["urlState", hookName] as const] : []),
+                  ...(columnsFile ? [["columns", `columns.${language}`] as const] : []),
                   ["example", `example-table.${language}`],
                 ]}
               />
@@ -289,17 +346,17 @@ function useGeneratedFiles(language: ExportLanguage): [Generated, retry: () => v
   const columns = useColumnsStore((state) => state.columns);
   const rows = useDataStore((state) => state.rows);
   const source = useDataStore((state) => state.source);
-  const urlState = useExportStore((state) => state.urlState);
+  const { urlState, columnsFile } = useExportStore();
 
   const [generated, setGenerated] = useState<Generated>({ state: "loading" });
   const [attempt, setAttempt] = useState(1);
 
   useEffect(() => {
     let cancelled = false;
-    const input = { appearance, columns, rows, source, urlState };
+    const input = { appearance, columns, rows, source, urlState, columnsFile };
     generateFiles(input, language, formatInWorker).then(
       (files) => {
-        if (!cancelled) setGenerated({ state: "ready", files, urlState });
+        if (!cancelled) setGenerated({ state: "ready", files, urlState, columnsFile });
       },
       (error: unknown) => {
         console.error("Generating the export failed", error);
@@ -309,22 +366,32 @@ function useGeneratedFiles(language: ExportLanguage): [Generated, retry: () => v
     return () => {
       cancelled = true;
     };
-  }, [appearance, columns, rows, source, urlState, language, attempt]);
+  }, [appearance, columns, rows, source, urlState, columnsFile, language, attempt]);
 
   const retry = () => {
     setGenerated({ state: "loading" });
     setAttempt((count) => count + 1);
   };
 
-  // The switch can change while the dialog is open. Never offer the files from before that.
-  const isOld = generated.state === "ready" && generated.urlState !== urlState;
+  // The switches can change while the dialog is open. Never offer the files from before that.
+  const isOld =
+    generated.state === "ready" &&
+    (generated.urlState !== urlState || generated.columnsFile !== columnsFile);
   return [isOld ? { state: "loading" } : generated, retry];
 }
 
-/** What the link can hold: "page, sort and search", or less if the table doesn't have them. */
-function listParts(hasPages: boolean, hasSearch: boolean) {
-  if (hasPages) return hasSearch ? "page, sort and search" : "page and sort";
-  return hasSearch ? "sort and search" : "the sort";
+/** ["page", "sort", "search"] → "page, sort and search". Skips what isn't there. */
+function joinParts(parts: (string | false)[]) {
+  const names = parts.filter((part) => part !== false);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+}
+
+type LinkParts = { hasPages: boolean; hasSearch: boolean; hasFilters: boolean };
+
+/** What the link can hold: "page, sort, search and filters", or less if the table has less. */
+function listParts({ hasPages, hasSearch, hasFilters }: LinkParts) {
+  if (!hasPages && !hasSearch && !hasFilters) return "the sort";
+  return joinParts([hasPages && "page", "sort", hasSearch && "search", hasFilters && "filters"]);
 }
 
 type StepProps = { number: number; title: string; isDone: boolean; children: ReactNode };

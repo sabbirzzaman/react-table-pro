@@ -6,15 +6,15 @@ component as `data-table.tsx` or `data-table.jsx`.
 The builder has four steps, and a live preview next to them:
 
 1. **Data**: built-in samples, rows from an API, or pasted JSON
-2. **Columns**: add, reorder (drag or arrow buttons) and delete; title, data key (nested keys like `address.city` too), alignment, sorting, font, size, weight, color, and pinning left or right with an optional divider and shadow. Also an optional search box
+2. **Columns**: add, reorder (drag or arrow buttons) and delete; title, data key (nested keys like `address.city` too), alignment, sorting, a filter (dropdown, number range or date range), how values are shown (number, currency, date, badge, link, or yes or no), font, size, weight, color, and pinning left or right with an optional divider and shadow. Also an optional search box
 3. **Style**: six table themes and a primary color, then settings for the whole table, the header and the rows
 4. **Footer**: pagination (rows per page, button style and shape), row count (wording and style), background
 
-Clicking a part of the table in the preview opens its settings. Switch **Click to** to **Try** to sort, search and change pages instead.
+Clicking a part of the table in the preview opens its settings. Switch **Click to** to **Try** to sort, search, filter and change pages instead.
 
 Also:
 
-- **Export**: TypeScript or JavaScript, in three steps: install command, `data-table`, and an `example-table` wired to your data. Optionally also a hook that keeps the page, sort and search in the link
+- **Export**: TypeScript or JavaScript, in three steps: install command, `data-table`, and an `example-table` wired to your data. Optionally also a hook that keeps the page, sort, search and filters in the link, and a `columns` file that more than one table can use
 - **Undo**: after loading data, Regenerate, Reset, deleting a column or Start over
 - **Auto-save**: everything is saved in the browser (localStorage) and restored on reload; ⋯ → Start over resets it
 - **Light, dark or system** look for the builder. The table follows it until you pick a table theme or change a color
@@ -22,7 +22,7 @@ Also:
 ## Documentation
 
 Full user docs live in the app at **`/docs`** (source: `src/app/docs/page.mdx`): prerequisites,
-a guide to every builder control, the `<DataTable />` API, columns, sorting, pagination, search, the view in the link, pinning,
+a guide to every builder control, the `<DataTable />` API, columns, cell formats, sorting, pagination, search, filters, the view in the link, pinning,
 a migration guide from the old copy-paste DataTable, theming, and troubleshooting. This README
 covers working on the project itself.
 
@@ -69,7 +69,9 @@ src/
 │   ├── docs/                         # Callout used in the docs page
 │   ├── data-table/                   # ⭐ The DataTable used by the live preview
 │   │   ├── data-table.tsx            #    Markup + TanStack wiring
-│   │   ├── data-table-states.tsx     #    Loading / empty states
+│   │   ├── data-table-states.tsx     #    Loading / empty / no matches states
+│   │   ├── data-table-search.tsx     #    Search box + what it looks at
+│   │   ├── data-table-filters.tsx    #    Column filters: controls + what they match
 │   │   ├── data-table-footer.tsx     #    Total text + pagination
 │   │   ├── pagination.ts             #    Total formats, page-number helper
 │   │   ├── pinning.ts                #    Sticky offsets + ordering for pinned columns
@@ -90,12 +92,14 @@ src/
 │   │   │   └── playground.tsx        #    Page layout
 │   │   ├── data/samples/             #    Built-in datasets
 │   │   ├── lib/                      #    Helpers: loading rows, object paths, value formatting, column building,
-│   │   │                             #    preview-target (which part of the table was clicked)
+│   │   │                             #    cell-formats (how cells look, copied into the export), format-fit and
+│   │   │                             #    column-filters (what fits the data), preview-target (which part
+│   │   │                             #    of the table was clicked)
 │   │   ├── store/                    #    Zustand: appearance, data, columns, open panel, export choices (+ persist.ts, undo.ts)
-│   │   ├── config.ts                 #    Table themes, swatches, ranges, fonts, API examples
+│   │   ├── config.ts                 #    Table themes, swatches, ranges, fonts, filter kinds, cell formats, API examples
 │   │   └── types.ts                  #    ColumnConfig, DataSource, Row, LoadError
 │   └── code-export/                  # Code generation (no React)
-│       ├── templates/                #    data-table, example-table + url-state templates (written once, in TSX)
+│       ├── templates/                #    data-table, example-table, columns, cell-formats + url-state templates (written once, in TSX)
 │       ├── infer-row-type.ts         #    Builds the `Row` type from all the rows
 │       ├── paged-example.ts          #    Whether the example asks the API page by page
 │       ├── format-code.ts            #    Prettier + Sucrase (TSX → JSX)
@@ -112,6 +116,7 @@ data store ───────┼─► preview-panel ─► <DataTable />    
 columns store ────┘
         └────────────► code-export ─► data-table.tsx / .jsx   (same class names, Tailwind classes)
                                     ─► use-table-url-state.ts / .js   (optional)
+                                    ─► columns.tsx / .jsx             (optional)
                                     ─► example-table.tsx / .jsx
 ```
 
@@ -144,6 +149,13 @@ columns store ────┘
 2. Apply it in `toPreviewColumns()` (preview) and `renderColumn()` / `getCellClassName()` (export template).
 3. Add the input to one of the tabs in `sidebar/column-editor.tsx`.
 
+### Adding a cell format
+
+1. Add it to `CellFormat` (`types.ts`) and to `FORMAT_OPTIONS` (`config.ts`).
+2. Write it in `lib/cell-formats.tsx` and copy it to `cell-formats-template.ts`. `pnpm check:export` fails when the two differ.
+3. Say which data it fits in `lib/format-fit.ts`, and add its settings to `sidebar/format-fields.tsx`.
+4. Add it to `writeFormats()` in `scripts/check-export.mts`.
+
 ### Making an action undoable
 
 Wrap it in `withUndo("Deleted Email", () => …)` from `store/undo.ts`. It compares the three stores
@@ -175,6 +187,9 @@ const columns = col.columns([
 
 // Pinned columns: sticky on the left ("start") or right ("end") with a fixed width.
 col.accessor("id", { header: "ID", meta: { pin: "start", width: 140 } });
+
+// Filters above the header: "choice" (a dropdown), "number" or "date" (from and to).
+col.accessor("role", { header: "Role", meta: { filter: "choice" } });
 
 // Server-side: `data` is the current page, already sorted by your API. The footer uses `total`.
 <DataTable
